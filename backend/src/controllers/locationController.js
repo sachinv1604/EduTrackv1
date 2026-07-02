@@ -73,9 +73,12 @@ const updateLocation = async (req, res) => {
       let nextCPIndex = route.lastDepartedCheckpointIndex + 1;
       
       // Look ahead to find which stop we are currently near
-      // CIRCULAR ROUTE FIX: We take the FIRST match to prevent jumping from start to end immediately.
+      // We look ahead up to 2 checkpoints (nextCPIndex, nextCPIndex+1, nextCPIndex+2) to allow skipping stops.
+      // To prevent premature trip completion in circular/returning routes, the final stop is only checked if it is the immediate next expected stop.
       let matchingIndex = -1;
-      for (let i = nextCPIndex; i < route.checkpoints.length; i++) {
+      const totalCheckpoints = route.checkpoints.length;
+
+      for (let i = nextCPIndex; i < totalCheckpoints; i++) {
         const cp = route.checkpoints[i];
         const [cpLng, cpLat] = cp.location.coordinates;
         
@@ -83,6 +86,25 @@ const updateLocation = async (req, res) => {
         if (cpLat === 0 && cpLng === 0) {
           console.log(`[${now}] [WARN] [${routeReg}] Skipping ${cp.name} because it has [0,0] coordinates.`);
           continue;
+        }
+
+        // Circular/Returning Route Guard: Do not match the final destination stop early
+        // if the route starts and ends at the same place, unless we are contiguous or near the end.
+        const isFinalStop = (i === totalCheckpoints - 1);
+        if (isFinalStop) {
+          const startCP = route.checkpoints[0];
+          const finalCP = route.checkpoints[totalCheckpoints - 1];
+          const isCircular = startCP && finalCP && 
+                             startCP.location.coordinates[0] === finalCP.location.coordinates[0] &&
+                             startCP.location.coordinates[1] === finalCP.location.coordinates[1];
+          
+          if (isCircular) {
+            const isNearEnd = (nextCPIndex >= totalCheckpoints - 2);
+            const isContiguous = (matchingIndex === i - 1);
+            if (!isNearEnd && !isContiguous) {
+              continue;
+            }
+          }
         }
 
         const dist = getDistanceFromLatLonInMeters(lat, lng, cpLat, cpLng);
@@ -97,8 +119,11 @@ const updateLocation = async (req, res) => {
           matchingIndex = i;
           // DO NOT BREAK: Find the furthest stop reached in the sequence (Leap Logic)
         } else {
-          // If we are not at stop i, we definitely cannot be at stop i+1
-          break;
+          // If we are not at stop i, we only allow checking the next 2 checkpoints.
+          // If we go beyond this window, we break to prevent crossing paths/figure-8 route conflicts.
+          if (i - nextCPIndex >= 2) {
+            break;
+          }
         }
       }
 

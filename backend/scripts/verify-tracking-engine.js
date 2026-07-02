@@ -145,16 +145,16 @@ async function verifyTracking() {
      */
     console.log('\n[TEST 5] Testing Triple-Stop Cluster (Same Spot)...');
     route.checkpoints = [
-      { order: 0, name: 'Home 1', location: { type: 'Point', coordinates: [0, 0] } },
-      { order: 1, name: 'Home 2', location: { type: 'Point', coordinates: [0, 0] } },
-      { order: 2, name: 'Home 3', location: { type: 'Point', coordinates: [0, 0] } }
+      { order: 0, name: 'Home 1', location: { type: 'Point', coordinates: [75.1500, 15.4000] } },
+      { order: 1, name: 'Home 2', location: { type: 'Point', coordinates: [75.1500, 15.4000] } },
+      { order: 2, name: 'Home 3', location: { type: 'Point', coordinates: [75.1500, 15.4000] } }
     ];
     route.lastDepartedCheckpointIndex = -1;
     route.arrivedAtCheckpoint = false;
     await route.save();
 
     const req5 = {
-      body: { busId: route._id, lat: 0, lng: 0 },
+      body: { busId: route._id, lat: 15.4000, lng: 75.1500 },
       user: mockUser
     };
     const res5 = mockRes();
