@@ -28,7 +28,7 @@ Notifications.setNotificationHandler({
 
 /**
  * Register device for push notifications.
- * Should be called after a successful login or on app startup (if already logged in).
+ * Schould be called after a successful login or on app startup (if already logged in).
  */
 export const registerForPushNotificationsAsync = async () => {
   try {
