@@ -6,7 +6,7 @@ Place your Firebase private key JSON file here, named exactly:
 
 ## How to get this file:
 1. Go to https://console.firebase.google.com/
-2. Open your EduTrack project
+2. Open your Refleeto project
 3. Click the ⚙️ gear icon → **Project Settings**
 4. Navigate to the **Service Accounts** tab
 5. Select **Node.js** and click **Generate New Private Key**

@@ -1,7 +1,7 @@
 /**
  * Notice Controller
  * 
- * This is the "Communication Hub" of EduTrack. 
+ * This is the "Communication Hub" of Refleeto. 
  * It handles the creation and distribution of announcements (Notices).
  * 
  * CORE FEATURES:
@@ -154,7 +154,7 @@ const broadcastNotice = async (notice) => {
       sendPushNotification(
         user.fcmToken,
         `Broadcasting: ${title}`,
-        'New update on EduTrack. Tap to view.',
+        'New update on Refleeto. Tap to view.',
         { noticeId: notice._id.toString() }
       ).catch(err => console.error(`[FCM_FAIL] Target ${user._id}: ${err.message}`));
     }

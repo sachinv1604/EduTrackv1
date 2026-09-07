@@ -48,8 +48,8 @@ export const registerForPushNotificationsAsync = async () => {
 
     // 2. Set up Android notification channel (required for Android 8+)
     if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('edutrack-alerts', {
-        name: 'EduTrack Alerts',
+      await Notifications.setNotificationChannelAsync('refleeto-alerts', {
+        name: 'Refleeto Alerts',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#1E90FF',

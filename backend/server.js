@@ -1,5 +1,5 @@
 /**
- * EduTrack Backend: Main Entry Point (Server.js)
+ * Refleeto Backend: Main Entry Point (Server.js)
  * 
  * This is where the magic starts. We use Express (a Node.js framework) 
  * to create our API server.
@@ -127,7 +127,7 @@ mongoose
 
     // Once the DB is ready, start listening for network requests
     app.listen(PORT, () => {
-      console.log(`--- EduTrack Server is running on port ${PORT} ---`);
+      console.log(`--- Refleeto Server is running on port ${PORT} ---`);
       
       // Start background trip reminders scheduler
       require('./src/utils/scheduler');
@@ -139,5 +139,5 @@ mongoose
   });
 
 app.get("/", (req, res) => {
-  res.send("EduTrack Backend is Live 🚀");
+  res.send("Refleeto Backend is Live 🚀");
 });

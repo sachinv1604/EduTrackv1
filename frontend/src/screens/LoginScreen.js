@@ -65,7 +65,7 @@ const LoginScreen = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
-        <Text style={styles.title}>EduTrack</Text>
+        <Text style={styles.title}>Refleeto</Text>
         <Text style={styles.subtitle}>Welcome Back</Text>
 
         <View style={styles.inputContainer}>

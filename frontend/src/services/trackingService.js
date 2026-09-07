@@ -79,8 +79,8 @@ const trackingService = {
         timeInterval: 6000, // Update every 6 seconds as requested
         distanceInterval: 5, // Or when user moves 5 meters
         foregroundService: {
-          notificationTitle: "EduTrack Live Tracking Active",
-          notificationBody: "EduTrack is tracking and streaming shuttle GPS in the background.",
+          notificationTitle: "Refleeto Live Tracking Active",
+          notificationBody: "Refleeto is tracking and streaming shuttle GPS in the background.",
           notificationColor: COLORS?.primary || "#1E3A8A",
         },
         pausesUpdatesAutomatically: false,

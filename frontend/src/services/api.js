@@ -15,7 +15,7 @@ import { Platform } from 'react-native';
  * Create a .env file in the frontend folder with EXPO_PUBLIC_API_URL=https://your-render-url.com/api
  * If not found, it falls back to the local development URLs.
  */
-const BASE_URL = 'https://edutrack-backend-ypui.onrender.com/api';
+const BASE_URL = 'https://refleeto-backend.onrender.com/api';
 
 const api = axios.create({
   baseURL: BASE_URL,

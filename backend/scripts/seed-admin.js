@@ -10,7 +10,7 @@ const seedAdmin = async () => {
     await mongoose.connect(process.env.MONGO_URI);
     console.log('MongoDB Connected...');
 
-    const adminEmail = 'admin@edutrack.com';
+    const adminEmail = 'admin@refleeto.com';
     const adminPassword = 'admin123';
 
     // Check if admin exists

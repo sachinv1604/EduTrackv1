@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "EduTrack",
+    "name": "Refleeto",
     "slug": "frontend",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -27,7 +27,7 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "package": "com.sachin.edutrack",
+      "package": "com.sachin.refleeto",
       "minSdkVersion": 23,
       "targetSdkVersion": 35,
       "permissions": [
@@ -46,7 +46,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow EduTrack to access your location at all times to stream GPS coordinates of the bus to students.",
+          "locationAlwaysAndWhenInUsePermission": "Allow Refleeto to access your location at all times to stream GPS coordinates of the bus to students.",
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true
         }
@@ -55,11 +55,11 @@
     "updates": {
       "enabled": false
     },
+    "owner": "foredutrack",
     "extra": {
       "eas": {
         "projectId": "4d22e74e-3730-43f2-8c3f-7ab284a30fe9"
       }
-    },
-    "owner": "foredutrack"
+    }
   }
 }

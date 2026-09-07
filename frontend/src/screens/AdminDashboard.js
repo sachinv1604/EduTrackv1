@@ -322,7 +322,7 @@ const AdminDashboard = () => {
       <View style={styles.header}>
         <View>
           <Text style={styles.welcome}>System Admin</Text>
-          <Text style={styles.title}>EduTrack Console</Text>
+          <Text style={styles.title}>Refleeto Console</Text>
         </View>
         <TouchableOpacity onPress={logout} style={styles.logoutButton}>
           <Text style={styles.logoutText}>Logout</Text>

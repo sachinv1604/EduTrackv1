@@ -1,7 +1,7 @@
 /**
  * Email Utility
  * 
- * Manages email transmissions for EduTrack.
+ * Manages email transmissions for Refleeto.
  * Supports multiple email delivery backends:
  * 1. Brevo HTTP API (Recommended for production on Render - works on free tier!)
  * 2. Resend HTTP API (Works on free tier, requires custom domain or verified recipient)
@@ -63,8 +63,8 @@ const postRequest = (url, headers, body) => {
  */
 const sendViaBrevo = async (toEmail, subject, text, html) => {
   const apiKey = process.env.BREVO_API_KEY;
-  const fromName = process.env.SMTP_FROM_NAME || 'EduTrack Team';
-  const fromEmail = process.env.SMTP_FROM_EMAIL || 'no-reply@edutrack.com';
+  const fromName = process.env.SMTP_FROM_NAME || 'Refleeto Team';
+  const fromEmail = process.env.SMTP_FROM_EMAIL || 'no-reply@refleeto.com';
 
   console.log('[EMAIL] Attempting to send email via Brevo HTTP API...');
   
@@ -92,7 +92,7 @@ const sendViaBrevo = async (toEmail, subject, text, html) => {
  */
 const sendViaResend = async (toEmail, subject, text, html) => {
   const apiKey = process.env.RESEND_API_KEY;
-  const fromName = process.env.SMTP_FROM_NAME || 'EduTrack Team';
+  const fromName = process.env.SMTP_FROM_NAME || 'Refleeto Team';
   // Note: Resend requires a verified domain to send from custom email.
   // Otherwise, you must use "onboarding@resend.dev" as the sender and can only send to your verified account email.
   const fromEmail = process.env.SMTP_FROM_EMAIL || 'onboarding@resend.dev';
@@ -160,7 +160,7 @@ const sendViaSmtp = async (toEmail, subject, text, html) => {
   }
 
   const mailOptions = {
-    from: `"${process.env.SMTP_FROM_NAME || 'EduTrack Team'}" <${process.env.SMTP_FROM_EMAIL || 'no-reply@edutrack.com'}>`,
+    from: `"${process.env.SMTP_FROM_NAME || 'Refleeto Team'}" <${process.env.SMTP_FROM_EMAIL || 'no-reply@refleeto.com'}>`,
     to: toEmail,
     subject: subject,
     text: text,
@@ -184,14 +184,14 @@ const sendViaSmtp = async (toEmail, subject, text, html) => {
  * Main email sender function. Automatically detects the active provider.
  */
 const sendOtpEmail = async (toEmail, otp) => {
-  const subject = 'EduTrack - Password Reset Verification OTP 🔑';
-  const text = `Your EduTrack verification OTP code is: ${otp}. It is valid for 5 minutes.`;
+  const subject = 'Refleeto - Password Reset Verification OTP 🔑';
+  const text = `Your Refleeto verification OTP code is: ${otp}. It is valid for 5 minutes.`;
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #EEEEEE; border-radius: 12px; background-color: #FAFAFA;">
-      <h2 style="color: #1E3A8A; text-align: center;">EduTrack Account Security</h2>
+      <h2 style="color: #1E3A8A; text-align: center;">Refleeto Account Security</h2>
       <hr style="border: 0; border-top: 1px solid #DDDDDD; margin-bottom: 20px;" />
       <p style="font-size: 16px; color: #333333;">Hello,</p>
-      <p style="font-size: 16px; color: #333333;">We received a request to reset your EduTrack account password. Please use the following one-time password (OTP) code to complete the verification step:</p>
+      <p style="font-size: 16px; color: #333333;">We received a request to reset your Refleeto account password. Please use the following one-time password (OTP) code to complete the verification step:</p>
       
       <div style="text-align: center; margin: 30px 0;">
         <span style="font-size: 32px; font-weight: bold; letter-spacing: 4px; color: #10B981; background-color: #E6F4FE; padding: 12px 24px; border-radius: 8px; border: 1px dashed #3B82F6;">

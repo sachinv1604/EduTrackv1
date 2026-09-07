@@ -154,7 +154,7 @@ const RegisterScreen = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Join EduTrack</Text>
+        <Text style={styles.title}>Join Refleeto</Text>
         <Text style={styles.subtitle}>Create your account</Text>
         
         <View style={styles.inputContainer}>
