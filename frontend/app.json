@@ -28,6 +28,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.sachin.refleeto",
+      "googleServicesFile": "./google-services.json",
       "minSdkVersion": 23,
       "targetSdkVersion": 35,
       "permissions": [
