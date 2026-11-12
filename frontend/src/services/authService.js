@@ -93,6 +93,22 @@ const authService = {
       }
       throw error.response?.data?.message || 'Error occurred while resetting password';
     }
+  },
+
+  /**
+   * WITHDRAW REGISTRATION REQUEST
+   * Cancels a pending registration request before approval.
+   */
+  withdrawRequest: async (email, password) => {
+    try {
+      const response = await api.post('/auth/withdraw-request', { email, password });
+      return response.data;
+    } catch (error) {
+      if (!error.response) {
+        throw 'Cannot connect to server. Please check your network or BASE_URL.';
+      }
+      throw error.response?.data?.message || 'Error occurred while withdrawing request';
+    }
   }
 };
 

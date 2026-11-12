@@ -15,11 +15,12 @@ import {
   StyleSheet, 
   SafeAreaView, 
   ScrollView, 
-  ActivityIndicator,
-  FlatList,
-  Alert,
-  TextInput
+  ActivityIndicator, 
+  FlatList, 
+  Alert, 
+  TextInput 
 } from 'react-native';
+import ProfileModal from '../components/ProfileModal';
 import { COLORS } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 import userService from '../services/userService';
@@ -27,7 +28,8 @@ import busService from '../services/busService';
 import routeService from '../services/routeService';
 
 const AdminDashboard = () => {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
+  const [isProfileModalVisible, setIsProfileModalVisible] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard'); // Current sub-view
   const [loading, setLoading] = useState(false);
   const [approving, setApproving] = useState(null); // Tracks which user is being processed
@@ -320,12 +322,35 @@ const AdminDashboard = () => {
     <SafeAreaView style={styles.container}>
       {/* GLOBAL ADMIN HEADER */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.welcome}>System Admin</Text>
-          <Text style={styles.title}>Refleeto Console</Text>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity
+            style={styles.profileAvatarBtn}
+            onPress={() => setIsProfileModalVisible(true)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.profileAvatarText}>
+              {user?.name ? user.name.charAt(0).toUpperCase() : 'A'}
+            </Text>
+            <View style={styles.profileOnlineDot} />
+          </TouchableOpacity>
+
+          <View style={styles.headerTextGroup}>
+            <Text style={styles.welcome}>{user?.name || 'System Admin'}</Text>
+            <View style={styles.designationRow}>
+              <View style={styles.roleBadge}>
+                <Text style={styles.roleBadgeText}>ADMIN</Text>
+              </View>
+              <Text style={styles.title}>Refleeto Console</Text>
+            </View>
+          </View>
         </View>
-        <TouchableOpacity onPress={logout} style={styles.logoutButton}>
-          <Text style={styles.logoutText}>Logout</Text>
+
+        <TouchableOpacity 
+          style={styles.profileIconBadge}
+          onPress={() => setIsProfileModalVisible(true)}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.profileIconText}>👤</Text>
         </TouchableOpacity>
       </View>
 
@@ -334,6 +359,14 @@ const AdminDashboard = () => {
       {activeTab === 'users' && renderUsers()}
       {activeTab === 'buses' && renderBuses()}
       {activeTab === 'approvals' && renderApprovals()}
+
+      {/* PROFILE MODAL */}
+      <ProfileModal
+        visible={isProfileModalVisible}
+        onClose={() => setIsProfileModalVisible(false)}
+        user={user}
+        onLogout={logout}
+      />
     </SafeAreaView>
   );
 };
@@ -347,10 +380,82 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
     backgroundColor: COLORS.surface,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255,255,255,0.05)',
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 10,
+  },
+  profileAvatarBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+    position: 'relative',
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  profileAvatarText: {
+    color: COLORS.white,
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  profileOnlineDot: {
+    position: 'absolute',
+    bottom: 1,
+    right: 1,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#10B981',
+    borderWidth: 2,
+    borderColor: COLORS.surface,
+  },
+  headerTextGroup: {
+    flex: 1,
+  },
+  designationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  roleBadge: {
+    backgroundColor: 'rgba(99, 102, 241, 0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginRight: 8,
+  },
+  roleBadgeText: {
+    color: COLORS.primary,
+    fontSize: 10,
+    fontWeight: 'bold',
+    letterSpacing: 0.5,
+  },
+  profileIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  profileIconText: {
+    fontSize: 16,
   },
   welcome: {
     color: COLORS.textDim,
@@ -358,7 +463,7 @@ const styles = StyleSheet.create({
   },
   title: {
     color: COLORS.text,
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: 'bold',
   },
   logoutButton: {

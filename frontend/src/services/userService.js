@@ -22,6 +22,20 @@ const userService = {
   },
 
   /**
+   * COORDINATOR: Update Fees Status
+   * Toggles or sets a student's fees paid status.
+   */
+  updateFeesStatus: async (studentId, feesPaid) => {
+    try {
+      const response = await api.put(`/users/${studentId}/fees-status`, { feesPaid });
+      return response.data;
+    } catch (error) {
+      console.error('[UserService] Error updating fees status:', error);
+      throw error.response?.data?.message || 'Error updating fees status';
+    }
+  },
+
+  /**
    * NOTIFICATIONS: Update Token
    * Syncs the device's Push Token with the backend.
    */

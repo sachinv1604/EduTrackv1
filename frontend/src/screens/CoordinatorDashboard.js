@@ -21,9 +21,11 @@ import {
   ActivityIndicator,
   Dimensions,
   Linking,
-  RefreshControl
+  RefreshControl,
+  Modal
 } from 'react-native';
 import CheckpointProgressBar from '../components/CheckpointProgressBar';
+import ProfileModal from '../components/ProfileModal';
 import { COLORS } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 import busService from '../services/busService';
@@ -43,6 +45,8 @@ const CoordinatorDashboard = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [approving, setApproving] = useState(null); // ID of student currently being approved
+  const [updatingFeesId, setUpdatingFeesId] = useState(null); // ID of student whose fees are being toggled
+  const [isProfileModalVisible, setIsProfileModalVisible] = useState(false);
 
   // NOTICE FORM STATE
   const [noticeTitle, setNoticeTitle] = useState('');
@@ -68,7 +72,7 @@ const CoordinatorDashboard = () => {
 
       // 3. Get students waiting for approval
       const pendingData = await userService.getPendingApprovals();
-      setPendingStudents(pendingData);
+      setPendingStudents(pendingData || []);
       
       // 4. Get initial tracking status
       if (myBus) {
@@ -102,7 +106,7 @@ const CoordinatorDashboard = () => {
 
       // 3. Get students waiting for approval
       const pendingData = await userService.getPendingApprovals();
-      setPendingStudents(pendingData);
+      setPendingStudents(pendingData || []);
       
       // 4. Get initial tracking status
       if (myBus) {
@@ -123,7 +127,7 @@ const CoordinatorDashboard = () => {
 
   /**
    * LIVE STATUS POLLING
-   * Updates only the tracking data every 8 seconds.
+   * Updates only the tracking data every 6 seconds.
    */
   const fetchBusStatus = async () => {
     const currentBus = busRef.current;
@@ -137,12 +141,21 @@ const CoordinatorDashboard = () => {
     }
   };
 
-    // Run initialization on mount (v3: Polling every 6 seconds)
-    useEffect(() => {
-      fetchData();
-      const interval = setInterval(fetchBusStatus, 6000);
-      return () => clearInterval(interval); // Cleanup polling on exit
-    }, []);
+  // Run initialization on mount & poll bus tracking strictly
+  useEffect(() => {
+    fetchData();
+    const interval = setInterval(fetchBusStatus, 6000);
+    return () => clearInterval(interval); // Cleanup polling on exit
+  }, []);
+
+  // Fetch latest approvals on-demand whenever coordinator opens the Approvals tab
+  useEffect(() => {
+    if (activeTab === 'approvals') {
+      userService.getPendingApprovals()
+        .then((res) => setPendingStudents(res || []))
+        .catch((err) => console.log('[Coordinator] Approvals tab fetch error:', err));
+    }
+  }, [activeTab]);
 
   /**
    * BROADCAST NOTICE
@@ -259,31 +272,127 @@ const CoordinatorDashboard = () => {
   );
 
   /**
+   * TOGGLE FEES STATUS
+   * Allows coordinator to mark student's fee payment as Paid or Unpaid.
+   */
+  const handleToggleFees = (student) => {
+    const isCurrentlyPaid = !!student.feesPaid;
+    const actionText = isCurrentlyPaid ? 'Mark as Unpaid' : 'Mark as Paid';
+    const message = isCurrentlyPaid
+      ? `Are you sure you want to mark ${student.name}'s fee status back to UNPAID?`
+      : `Confirm that ${student.name} has paid their bus fees?`;
+
+    Alert.alert(
+      'Fees Payment Status',
+      message,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: actionText,
+          style: isCurrentlyPaid ? 'destructive' : 'default',
+          onPress: async () => {
+            setUpdatingFeesId(student._id);
+            try {
+              await userService.updateFeesStatus(student._id, !isCurrentlyPaid);
+              setStudents(prev =>
+                prev.map(s => s._id === student._id ? { ...s, feesPaid: !isCurrentlyPaid } : s)
+              );
+            } catch (err) {
+              Alert.alert('Update Failed', err.toString());
+            } finally {
+              setUpdatingFeesId(null);
+            }
+          }
+        }
+      ]
+    );
+  };
+
+  /**
    * TAB 2: STUDENT LIST
    */
-  const renderStudentsTab = () => (
-    <View style={styles.tabContent}>
-      <Text style={styles.sectionTitle}>Approved Students ({students.length})</Text>
-      <FlatList
-        data={students}
-        keyExtractor={(item) => item._id}
-        renderItem={({ item }) => (
-          <View style={styles.studentItem}>
-            <View>
-              <Text style={styles.studentName}>{item.name}</Text>
-              <Text style={styles.studentId}>ID: {item.collegeId}</Text>
+  const renderStudentsTab = () => {
+    const paidCount = students.filter(s => s.feesPaid).length;
+    const unpaidCount = students.length - paidCount;
+
+    return (
+      <View style={styles.tabContent}>
+        <View style={styles.studentsHeaderRow}>
+          <Text style={styles.sectionTitle}>Approved Students ({students.length})</Text>
+          {students.length > 0 && (
+            <View style={styles.feesStatsContainer}>
+              <View style={styles.statChipPaid}>
+                <Text style={styles.statChipPaidText}>✓ {paidCount} Paid</Text>
+              </View>
+              <View style={styles.statChipUnpaid}>
+                <Text style={styles.statChipUnpaidText}>• {unpaidCount} Pending</Text>
+              </View>
             </View>
-            {item.phone && (
-              <TouchableOpacity style={styles.callIcon} onPress={() => Linking.openURL(`tel:${item.phone}`)}>
-                <Text style={styles.callIconText}>📞</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
-        ListEmptyComponent={<Text style={styles.emptyText}>No students registered yet.</Text>}
-      />
-    </View>
-  );
+          )}
+        </View>
+
+        <FlatList
+          data={students}
+          keyExtractor={(item) => item._id}
+          renderItem={({ item }) => (
+            <View style={styles.studentItem}>
+              <View style={styles.studentInfoGroup}>
+                <Text style={styles.studentName} numberOfLines={1}>{item.name}</Text>
+                <Text style={styles.studentSubtext} numberOfLines={1}>
+                  {item.phone || item.email || 'Registered Student'}
+                </Text>
+                <View style={[styles.feeStatusPill, item.feesPaid ? styles.feePaidPill : styles.feePendingPill]}>
+                  <Text style={[styles.feeStatusPillText, item.feesPaid ? styles.feePaidPillText : styles.feePendingPillText]}>
+                    {item.feesPaid ? '✓ Fees Paid' : '⏳ Fees Pending'}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.studentActionsGroup}>
+                {/* Fees Paid Check Button */}
+                <TouchableOpacity
+                  style={[
+                    styles.feesCheckButton,
+                    item.feesPaid && styles.feesCheckButtonActive
+                  ]}
+                  onPress={() => handleToggleFees(item)}
+                  disabled={updatingFeesId === item._id}
+                  activeOpacity={0.7}
+                >
+                  {updatingFeesId === item._id ? (
+                    <ActivityIndicator size="small" color={item.feesPaid ? COLORS.white : COLORS.secondary} />
+                  ) : (
+                    <>
+                      <View style={[styles.feesCheckBox, item.feesPaid && styles.feesCheckBoxActive]}>
+                        {item.feesPaid ? (
+                          <Text style={styles.feesCheckMark}>✓</Text>
+                        ) : null}
+                      </View>
+                      <Text style={[styles.feesButtonLabel, item.feesPaid && styles.feesButtonLabelActive]}>
+                        Fees Paid
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                {/* Call Button */}
+                {item.phone && (
+                  <TouchableOpacity
+                    style={styles.callIcon}
+                    onPress={() => Linking.openURL(`tel:${item.phone}`)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.callIconText}>📞</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+          )}
+          ListEmptyComponent={<Text style={styles.emptyText}>No students registered yet.</Text>}
+        />
+      </View>
+    );
+  };
 
   /**
    * TAB 3: BROADCAST FORM
@@ -352,14 +461,33 @@ const CoordinatorDashboard = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* HEADER */}
+      {/* HEADER WITH TOP-LEFT PROFILE BUTTON */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerSubtitle}>Route Coordinator</Text>
-          <Text style={styles.headerTitle}>{user?.name}</Text>
+        <View style={styles.headerLeftGroup}>
+          <TouchableOpacity 
+            style={[styles.profileAvatarBtn, { backgroundColor: COLORS.accent }]}
+            onPress={() => setIsProfileModalVisible(true)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.avatarInitial}>
+              {user?.name ? user.name[0].toUpperCase() : '👤'}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.headerTextGroup}>
+            <Text style={styles.headerTitle} numberOfLines={1}>{user?.name}</Text>
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
+              Route Coordinator • {bus?.routeId?.name || bus?.name || 'Assigned Route'}
+            </Text>
+          </View>
         </View>
-        <TouchableOpacity onPress={logout} style={styles.logoutButton}>
-          <Text style={styles.logoutText}>Logout</Text>
+
+        <TouchableOpacity 
+          style={styles.profileBadgeBtn} 
+          onPress={() => setIsProfileModalVisible(true)}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.profileBadgeText}>⚙️ Profile</Text>
         </TouchableOpacity>
       </View>
 
@@ -402,6 +530,15 @@ const CoordinatorDashboard = () => {
         {activeTab === 'notice' && renderNoticeTab()}
         {activeTab === 'approvals' && renderApprovalsTab()}
       </View>
+
+      {/* USER PROFILE MODAL */}
+      <ProfileModal
+        visible={isProfileModalVisible}
+        onClose={() => setIsProfileModalVisible(false)}
+        user={user}
+        routeName={bus?.routeId?.name || bus?.name}
+        onLogout={logout}
+      />
     </SafeAreaView>
   );
 };
@@ -415,35 +552,73 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 24,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    backgroundColor: COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
   },
-  headerSubtitle: {
-    color: COLORS.textDim,
-    fontSize: 14,
+  headerLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 10,
+  },
+  profileAvatarBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  avatarInitial: {
+    color: COLORS.white,
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  headerTextGroup: {
+    flex: 1,
   },
   headerTitle: {
     color: COLORS.text,
-    fontSize: 24,
+    fontSize: 16,
     fontWeight: 'bold',
   },
-  logoutButton: {
-    padding: 10,
+  headerSubtitle: {
+    color: COLORS.accent,
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
   },
-  logoutText: {
-    color: COLORS.error,
+  profileBadgeBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  profileBadgeText: {
+    color: COLORS.text,
+    fontSize: 12,
     fontWeight: '600',
   },
   tabBar: {
     flexDirection: 'row',
-    marginHorizontal: 24,
+    marginHorizontal: 16,
+    marginTop: 14,
     backgroundColor: COLORS.surface,
     borderRadius: 16,
-    padding: 6,
-    marginBottom: 20,
+    padding: 5,
+    marginBottom: 16,
   },
   tabItem: {
     flex: 1,
-    paddingVertical: 12,
+    paddingVertical: 10,
     alignItems: 'center',
     borderRadius: 12,
   },
@@ -562,36 +737,154 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     fontSize: 18,
     fontWeight: 'bold',
+  },
+  studentsHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: 16,
+    flexWrap: 'wrap',
+  },
+  feesStatsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  statChipPaid: {
+    backgroundColor: 'rgba(52, 211, 153, 0.15)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    marginRight: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(52, 211, 153, 0.3)',
+  },
+  statChipPaidText: {
+    color: COLORS.secondary,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  statChipUnpaid: {
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.25)',
+  },
+  statChipUnpaidText: {
+    color: COLORS.error,
+    fontSize: 11,
+    fontWeight: '700',
   },
   studentItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: COLORS.surface,
-    padding: 16,
+    padding: 14,
     borderRadius: 16,
     marginBottom: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  studentInfoGroup: {
+    flex: 1,
+    marginRight: 10,
   },
   studentName: {
     color: COLORS.text,
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: 'bold',
   },
-  studentId: {
+  studentSubtext: {
     color: COLORS.textDim,
     fontSize: 12,
+    marginTop: 2,
+  },
+  feeStatusPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginTop: 6,
+  },
+  feePaidPill: {
+    backgroundColor: 'rgba(52, 211, 153, 0.15)',
+  },
+  feePendingPill: {
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+  },
+  feeStatusPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+  feePaidPillText: {
+    color: COLORS.secondary,
+  },
+  feePendingPillText: {
+    color: '#F59E0B',
+  },
+  studentActionsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  feesCheckButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    marginRight: 8,
+  },
+  feesCheckButtonActive: {
+    backgroundColor: 'rgba(52, 211, 153, 0.18)',
+    borderColor: COLORS.secondary,
+  },
+  feesCheckBox: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: COLORS.textDim,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 6,
+    backgroundColor: 'transparent',
+  },
+  feesCheckBoxActive: {
+    backgroundColor: COLORS.secondary,
+    borderColor: COLORS.secondary,
+  },
+  feesCheckMark: {
+    color: '#0D1117',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  feesButtonLabel: {
+    color: COLORS.textDim,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  feesButtonLabelActive: {
+    color: COLORS.secondary,
+    fontWeight: '700',
   },
   callIcon: {
     backgroundColor: 'rgba(52, 211, 153, 0.1)',
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(52, 211, 153, 0.25)',
   },
   callIconText: {
-    fontSize: 18,
+    fontSize: 16,
   },
   emptyText: {
     textAlign: 'center',

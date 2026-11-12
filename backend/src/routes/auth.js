@@ -11,7 +11,8 @@ const {
   getMe,
   updateMe,
   forgotPassword,
-  resetPassword
+  resetPassword,
+  withdrawRegistrationRequest
 } = require('../controllers/authController');
 const { protect } = require('../middleware/auth');
 
@@ -30,6 +31,10 @@ router.post('/forgot-password', forgotPassword);
 // Public: Reset password using OTP
 // URL: POST /api/auth/reset-password
 router.post('/reset-password', resetPassword);
+
+// Public: Withdraw pending registration request
+// URL: POST /api/auth/withdraw-request
+router.post('/withdraw-request', withdrawRegistrationRequest);
 
 /**
  * Private: Must be logged in (protect)

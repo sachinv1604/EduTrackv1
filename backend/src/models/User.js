@@ -70,6 +70,11 @@ const userSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Route',
     default: null
+  },
+  // For Students: Fees payment status (managed by Coordinator/Admin)
+  feesPaid: {
+    type: Boolean,
+    default: false
   }
 }, {
   // Automatically adds "createdAt" and "updatedAt" fields to the document

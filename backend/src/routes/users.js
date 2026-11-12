@@ -13,7 +13,8 @@ const {
   updateUserRole,
   getPendingApprovals,
   approveUser,
-  getMe
+  getMe,
+  updateStudentFeesStatus
 } = require('../controllers/userController');
 const { protect, roleCheck } = require('../middleware/auth');
 
@@ -29,8 +30,11 @@ router.post('/fcm-token', protect, updateFCMToken);
  * 2. COORDINATOR ACTIONS
  * URL: GET /api/users/route-students
  * Allows a coordinator to see all students assigned to their bus.
+ * URL: PUT /api/users/:id/fees-status
+ * Allows coordinator/admin to mark fees paid or unpaid.
  */
 router.get('/route-students', protect, roleCheck(['coordinator']), getStudentsByRoute);
+router.put('/:id/fees-status', protect, roleCheck(['coordinator', 'admin']), updateStudentFeesStatus);
 
 /**
  * 3. REGISTRATION APPROVALS

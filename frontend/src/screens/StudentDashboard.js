@@ -5,13 +5,13 @@
  * Its main job is to show the progress of the bus on a progress bar.
  */
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  View, 
-  Text, 
-  TouchableOpacity, 
-  StyleSheet, 
-  SafeAreaView, 
-  ScrollView, 
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  SafeAreaView,
+  ScrollView,
   ActivityIndicator,
   Dimensions,
   Alert,
@@ -19,6 +19,7 @@ import {
   RefreshControl
 } from 'react-native';
 import CheckpointProgressBar from '../components/CheckpointProgressBar';
+import ProfileModal from '../components/ProfileModal';
 import { COLORS } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 import trackingService from '../services/trackingService';
@@ -27,34 +28,34 @@ import noticeService from '../services/noticeService';
 
 const isWithinRequestWindow = (startTimeStr) => {
   if (!startTimeStr) return false;
-  
+
   const now = new Date();
   const curHour = now.getHours();
   const curMin = now.getMinutes();
   const curTimeInMins = curHour * 60 + curMin;
-  
+
   const [startHour, startMin] = startTimeStr.split(':').map(Number);
   const startTimeInMins = startHour * 60 + startMin;
-  
+
   const startWindow = startTimeInMins - 15;
   const endWindow = startTimeInMins + 120;
-  
+
   // Handle standard window (doesn't wrap around midnight)
   if (startWindow >= 0 && endWindow < 1440) {
     return curTimeInMins >= startWindow && curTimeInMins <= endWindow;
   }
-  
+
   // Handle midnight boundary cases
   if (startWindow < 0) {
     const adjustedStartWindow = 1440 + startWindow;
     return curTimeInMins >= adjustedStartWindow || curTimeInMins <= endWindow;
   }
-  
+
   if (endWindow >= 1440) {
     const adjustedEndWindow = endWindow - 1440;
     return curTimeInMins >= startWindow || curTimeInMins <= adjustedEndWindow;
   }
-  
+
   return false;
 };
 
@@ -66,7 +67,8 @@ const StudentDashboard = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [route, setRoute] = useState(null); // The basic route ID or info
   const [isRequestingLocation, setIsRequestingLocation] = useState(false);
-  
+  const [isProfileModalVisible, setIsProfileModalVisible] = useState(false);
+
   // 2. POLLING REFERENCE
   // useRef is used here to store the ID of the "setInterval" 
   // so we can stop it when the user leaves the screen.
@@ -96,11 +98,11 @@ const StudentDashboard = () => {
       // Get the freshest profile data from the server
       const profile = await userService.getMe();
       const routeId = profile?.assignedRoute || profile?.requestedRoute;
-      
+
       if (routeId) {
         setRoute({ _id: routeId });
         await fetchLiveStatus(routeId); // Fetch once immediately
-        
+
         // REPEAT every 6 seconds (Polling, optimized in v3)
         if (statusInterval.current) clearInterval(statusInterval.current);
         statusInterval.current = setInterval(() => {
@@ -125,11 +127,11 @@ const StudentDashboard = () => {
     try {
       const profile = await userService.getMe();
       const routeId = profile?.assignedRoute || profile?.requestedRoute;
-      
+
       if (routeId) {
         setRoute({ _id: routeId });
         await fetchLiveStatus(routeId);
-        
+
         // Reset interval to align with manual refresh
         if (statusInterval.current) clearInterval(statusInterval.current);
         statusInterval.current = setInterval(() => {
@@ -218,18 +220,38 @@ const StudentDashboard = () => {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* HEADER SECTION */}
+      {/* HEADER SECTION WITH TOP-LEFT PROFILE BUTTON */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.welcome}>Hello, {user?.name}</Text>
-          <Text style={styles.title}>Your Route</Text>
+        <View style={styles.headerLeftGroup}>
+          <TouchableOpacity
+            style={styles.profileAvatarBtn}
+            onPress={() => setIsProfileModalVisible(true)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.avatarInitial}>
+              {user?.name ? user.name[0].toUpperCase() : '👤'}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.headerTextGroup}>
+            <Text style={styles.welcome} numberOfLines={1}>Hello, {user?.name}</Text>
+            <Text style={styles.designationText} numberOfLines={1}>
+              Student Passenger • {status?.routeName || 'Assigned Route'}
+            </Text>
+          </View>
         </View>
-        <TouchableOpacity onPress={logout} style={styles.logoutButton}>
-          <Text style={styles.logoutText}>Logout</Text>
+
+        <TouchableOpacity
+          style={styles.profileBadgeBtn}
+          onPress={() => setIsProfileModalVisible(true)}
+          activeOpacity={0.8}
+        >
+          <View style={[styles.miniStatusDot, { backgroundColor: isBusActive ? COLORS.secondary : COLORS.textDim }]} />
+          <Text style={styles.miniStatusLabel}>{isBusActive ? 'LIVE' : 'OFFLINE'}</Text>
         </TouchableOpacity>
       </View>
 
-      <ScrollView 
+      <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
@@ -263,7 +285,7 @@ const StudentDashboard = () => {
             {/* THE PROGRESS BAR
                 This component draws the dots and lines for the stops. */}
             <View style={styles.progressContainer}>
-              <CheckpointProgressBar 
+              <CheckpointProgressBar
                 checkpoints={status?.checkpoints || route?.checkpoints || []}
                 currentCheckpointIndex={(status?.lastDepartedCheckpointIndex ?? -1) + 1}
                 arrivedAtCheckpoint={status?.arrivedAtCheckpoint}
@@ -295,7 +317,7 @@ const StudentDashboard = () => {
                 )}
 
                 {!isBusActive && status?.dailyStartTime && isWithinRequestWindow(status.dailyStartTime) && (
-                  <TouchableOpacity 
+                  <TouchableOpacity
                     style={[styles.requestButton, isRequestingLocation && { opacity: 0.7 }]}
                     onPress={handleRequestLiveLocation}
                     disabled={isRequestingLocation}
@@ -316,7 +338,7 @@ const StudentDashboard = () => {
         <View style={styles.grid}>
           <TouchableOpacity style={styles.menuItem} onPress={handleShowNotices}>
             <Text style={styles.menuIcon}>📢</Text>
-            <Text style={styles.menuText}>Notices</Text>
+            <Text style={styles.menuText}>Updates</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.menuItem} onPress={handleCallCoordinator}>
             <Text style={styles.menuIcon}>📞</Text>
@@ -324,6 +346,15 @@ const StudentDashboard = () => {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {/* USER PROFILE MODAL */}
+      <ProfileModal
+        visible={isProfileModalVisible}
+        onClose={() => setIsProfileModalVisible(false)}
+        user={user}
+        routeName={status?.routeName}
+        onLogout={logout}
+      />
     </SafeAreaView>
   );
 };
@@ -343,31 +374,73 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 24,
-    marginTop: 10,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    backgroundColor: COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
   },
-  welcome: {
-    color: COLORS.textDim,
-    fontSize: 14,
+  headerLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 10,
   },
-  title: {
-    color: COLORS.text,
-    fontSize: 24,
+  profileAvatarBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.4,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  avatarInitial: {
+    color: COLORS.white,
+    fontSize: 18,
     fontWeight: 'bold',
   },
-  logoutButton: {
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: COLORS.surface,
+  headerTextGroup: {
+    flex: 1,
   },
-  logoutText: {
-    color: COLORS.error,
+  welcome: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  designationText: {
+    color: COLORS.secondary,
     fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  profileBadgeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  miniStatusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 6,
+  },
+  miniStatusLabel: {
+    color: COLORS.textDim,
+    fontSize: 11,
     fontWeight: '700',
   },
   content: {
     paddingHorizontal: 20,
+    paddingTop: 16,
     paddingBottom: 40,
   },
   card: {

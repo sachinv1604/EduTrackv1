@@ -20,6 +20,7 @@ import {
   TextInput
 } from 'react-native';
 import CheckpointProgressBar from '../components/CheckpointProgressBar';
+import ProfileModal from '../components/ProfileModal';
 import { COLORS } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 import busService from '../services/busService';
@@ -29,6 +30,7 @@ import trackingService from '../services/trackingService';
 const DriverDashboard = () => {
   // 2. STATE & CONTEXT
   const { logout, user } = useAuth();
+  const [isProfileModalVisible, setIsProfileModalVisible] = useState(false);
   const [bus, setBus] = useState(null); // The assigned Bus/Route object
   const [status, setStatus] = useState(null); // Real-time feedback from server
   const [location, setLocation] = useState(null); // Local phone GPS data
@@ -510,27 +512,50 @@ const DriverDashboard = () => {
     <SafeAreaView style={styles.container}>
       {/* HEADER */}
       <View style={styles.header}>
-        <View>
-           <Text style={styles.welcomeText}>Welcome {user?.name || 'Driver'}</Text>
-           <Text style={styles.registrationText}>{bus?.registrationNo || 'No Bus Assigned'}</Text>
-           
-           <View style={styles.gpsBadge}>
-             <Text style={styles.gpsText}>
-               🛰️ GPS: <Text style={styles.gpsHighlight}>
-                 {location?.latitude ? `${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}` : 'Locking...'}
-               </Text>
-             </Text>
-             {location?.accuracy && (
-               <Text style={[styles.accuracyText, location.accuracy > 50 ? styles.weakSignal : styles.strongSignal]}>
-                 Accuracy: {location.accuracy.toFixed(0)}m ({location.accuracy > 50 ? 'Improving...' : 'Strong'})
-               </Text>
-             )}
-           </View>
-         </View>
-         <TouchableOpacity onPress={logout} style={styles.logoutButton}>
-           <Text style={styles.logoutText}>Logout</Text>
-         </TouchableOpacity>
-       </View>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity
+            style={styles.profileAvatarBtn}
+            onPress={() => setIsProfileModalVisible(true)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.profileAvatarText}>
+              {user?.name ? user.name.charAt(0).toUpperCase() : 'D'}
+            </Text>
+            <View style={styles.profileOnlineDot} />
+          </TouchableOpacity>
+
+          <View style={styles.headerTextGroup}>
+            <Text style={styles.welcomeText}>Welcome {user?.name || 'Driver'}</Text>
+            <View style={styles.designationRow}>
+              <View style={styles.roleBadge}>
+                <Text style={styles.roleBadgeText}>DRIVER</Text>
+              </View>
+              <Text style={styles.registrationText}>{bus?.registrationNo || 'No Bus Assigned'}</Text>
+            </View>
+            
+            <View style={styles.gpsBadge}>
+              <Text style={styles.gpsText}>
+                🛰️ GPS: <Text style={styles.gpsHighlight}>
+                  {location?.latitude ? `${location.latitude.toFixed(4)}, ${location.longitude.toFixed(4)}` : 'Locking...'}
+                </Text>
+              </Text>
+              {location?.accuracy && (
+                <Text style={[styles.accuracyText, location.accuracy > 50 ? styles.weakSignal : styles.strongSignal]}>
+                  Accuracy: {location.accuracy.toFixed(0)}m ({location.accuracy > 50 ? 'Improving...' : 'Strong'})
+                </Text>
+              )}
+            </View>
+          </View>
+        </View>
+
+        <TouchableOpacity 
+          style={styles.profileIconBadge}
+          onPress={() => setIsProfileModalVisible(true)}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.profileIconText}>👤</Text>
+        </TouchableOpacity>
+      </View>
  
        <ScrollView contentContainerStyle={styles.content}>
          {/* ROUTE PROGRESS BAR (Visible to Driver too for confirmation) */}
@@ -695,6 +720,15 @@ const DriverDashboard = () => {
           )}
         </View>
       </ScrollView>
+
+      {/* PROFILE MODAL */}
+      <ProfileModal
+        visible={isProfileModalVisible}
+        onClose={() => setIsProfileModalVisible(false)}
+        user={user}
+        routeName={bus?.name || bus?.registrationNo}
+        onLogout={logout}
+      />
     </SafeAreaView>
   );
 };
@@ -713,9 +747,84 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    backgroundColor: COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.05)',
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    flex: 1,
+    marginRight: 10,
+  },
+  profileAvatarBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.secondary,
+    justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
-    marginTop: 10,
+    marginRight: 12,
+    position: 'relative',
+    shadowColor: COLORS.secondary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  profileAvatarText: {
+    color: '#0D1117',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  profileOnlineDot: {
+    position: 'absolute',
+    bottom: 1,
+    right: 1,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#10B981',
+    borderWidth: 2,
+    borderColor: COLORS.surface,
+  },
+  headerTextGroup: {
+    flex: 1,
+  },
+  designationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+    flexWrap: 'wrap',
+  },
+  roleBadge: {
+    backgroundColor: 'rgba(52, 211, 153, 0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginRight: 8,
+  },
+  roleBadgeText: {
+    color: COLORS.secondary,
+    fontSize: 10,
+    fontWeight: 'bold',
+    letterSpacing: 0.5,
+  },
+  profileIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  profileIconText: {
+    fontSize: 16,
   },
   welcomeText: {
     color: COLORS.textDim,
@@ -723,7 +832,7 @@ const styles = StyleSheet.create({
   },
   registrationText: {
     color: COLORS.text,
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: 'bold',
   },
   emptySubtitle: {

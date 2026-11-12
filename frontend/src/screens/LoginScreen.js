@@ -7,7 +7,11 @@ import {
   SafeAreaView, 
   TextInput, 
   ActivityIndicator, 
-  Alert 
+  Alert,
+  Modal,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView
 } from 'react-native';
 import { COLORS } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
@@ -19,6 +23,51 @@ const LoginScreen = ({ navigation }) => {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showServerWakingUp, setShowServerWakingUp] = useState(false);
+
+  // Withdraw Request Modal State
+  const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  const [withdrawEmail, setWithdrawEmail] = useState('');
+  const [withdrawPassword, setWithdrawPassword] = useState('');
+  const [isWithdrawing, setIsWithdrawing] = useState(false);
+
+  const openWithdrawModal = (prefillEmail = '') => {
+    setWithdrawEmail(prefillEmail || email || '');
+    setWithdrawPassword('');
+    setShowWithdrawModal(true);
+  };
+
+  const handleWithdrawRequest = async () => {
+    if (!withdrawEmail || !withdrawPassword) {
+      Alert.alert('Required Fields', 'Please enter both your registered email and password to verify your identity.');
+      return;
+    }
+
+    Alert.alert(
+      'Withdraw Request',
+      'Are you sure you want to cancel and withdraw your pending registration request? Your pending submission will be deleted, allowing you to register again with corrected details.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Withdraw',
+          style: 'destructive',
+          onPress: async () => {
+            setIsWithdrawing(true);
+            try {
+              const res = await authService.withdrawRequest(withdrawEmail, withdrawPassword);
+              setShowWithdrawModal(false);
+              setWithdrawEmail('');
+              setWithdrawPassword('');
+              Alert.alert('Request Withdrawn', res.message || 'Your registration request has been successfully cancelled.');
+            } catch (err) {
+              Alert.alert('Withdrawal Failed', err.toString());
+            } finally {
+              setIsWithdrawing(false);
+            }
+          }
+        }
+      ]
+    );
+  };
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -51,7 +100,18 @@ const LoginScreen = ({ navigation }) => {
           'The server is currently waking up from standby (typical for Render free hosting). Please wait 10-15 seconds and try again.'
         );
       } else if (errorStr.includes('approval')) {
-        Alert.alert('Access Pending', 'Your registration is awaiting approval from your Coordinator or Admin.');
+        Alert.alert(
+          'Access Pending',
+          'Your registration is awaiting approval from your Coordinator or Admin.',
+          [
+            { text: 'OK' },
+            { 
+              text: 'Withdraw Request', 
+              style: 'destructive',
+              onPress: () => openWithdrawModal(email) 
+            }
+          ]
+        );
       } else {
         Alert.alert('Login Failed', errorStr || 'An unexpected error occurred.');
       }
@@ -106,14 +166,87 @@ const LoginScreen = ({ navigation }) => {
           </Text>
         )}
 
-        <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword')} style={{ marginBottom: 15 }}>
+        <TouchableOpacity onPress={() => navigation.navigate('ForgotPassword')} style={{ marginBottom: 12 }}>
           <Text style={styles.forgotPasswordLink}>Forgot Password?</Text>
+        </TouchableOpacity>
+
+        {/* Withdraw Request Link for users who entered wrong details during registration */}
+        <TouchableOpacity onPress={() => openWithdrawModal(email)} style={{ marginBottom: 16 }}>
+          <Text style={styles.withdrawLink}>Withdraw Registration Request?</Text>
         </TouchableOpacity>
 
         <TouchableOpacity onPress={() => navigation.navigate('Register')}>
           <Text style={styles.registerLink}>Don't have an account? <Text style={{ color: COLORS.primary }}>Register</Text></Text>
         </TouchableOpacity>
       </View>
+
+      {/* WITHDRAW REQUEST MODAL */}
+      <Modal
+        visible={showWithdrawModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowWithdrawModal(false)}
+      >
+        <KeyboardAvoidingView 
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'} 
+          style={styles.modalOverlay}
+        >
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Withdraw Request</Text>
+              <TouchableOpacity onPress={() => setShowWithdrawModal(false)} style={styles.modalCloseBtn}>
+                <Text style={styles.modalCloseText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.modalDescription}>
+              Made a typo or registered for the wrong route? Enter your registered email and password below to cancel your pending submission so you can register again.
+            </Text>
+
+            <View style={styles.modalInputGroup}>
+              <Text style={styles.modalLabel}>Registered Email</Text>
+              <TextInput
+                placeholder="example@college.com"
+                placeholderTextColor={COLORS.textDim}
+                style={styles.input}
+                value={withdrawEmail}
+                onChangeText={setWithdrawEmail}
+                autoCapitalize="none"
+                keyboardType="email-address"
+              />
+
+              <Text style={styles.modalLabel}>Password</Text>
+              <TextInput
+                placeholder="Your registration password"
+                placeholderTextColor={COLORS.textDim}
+                secureTextEntry
+                style={styles.input}
+                value={withdrawPassword}
+                onChangeText={setWithdrawPassword}
+              />
+            </View>
+
+            <TouchableOpacity
+              style={styles.withdrawConfirmBtn}
+              onPress={handleWithdrawRequest}
+              disabled={isWithdrawing}
+            >
+              {isWithdrawing ? (
+                <ActivityIndicator color={COLORS.white} />
+              ) : (
+                <Text style={styles.withdrawConfirmText}>Cancel & Withdraw Request</Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.modalCancelBtn}
+              onPress={() => setShowWithdrawModal(false)}
+            >
+              <Text style={styles.modalCancelText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -187,6 +320,90 @@ const styles = StyleSheet.create({
     color: COLORS.textDim,
     fontWeight: '600',
     fontSize: 14,
+  },
+  withdrawLink: {
+    textAlign: 'center',
+    color: COLORS.accent,
+    fontWeight: '600',
+    fontSize: 13,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalContent: {
+    width: '100%',
+    maxWidth: 400,
+    backgroundColor: COLORS.surface,
+    borderRadius: 24,
+    padding: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  modalTitle: {
+    color: COLORS.text,
+    fontSize: 20,
+    fontWeight: 'bold',
+  },
+  modalCloseBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalCloseText: {
+    color: COLORS.textDim,
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  modalDescription: {
+    color: COLORS.textDim,
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 16,
+  },
+  modalInputGroup: {
+    marginBottom: 10,
+  },
+  modalLabel: {
+    color: COLORS.text,
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 6,
+  },
+  withdrawConfirmBtn: {
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
+    borderColor: COLORS.error,
+    borderWidth: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginTop: 6,
+    marginBottom: 10,
+  },
+  withdrawConfirmText: {
+    color: COLORS.error,
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  modalCancelBtn: {
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  modalCancelText: {
+    color: COLORS.textDim,
+    fontSize: 13,
   },
 });
 

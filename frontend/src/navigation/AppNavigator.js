@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform, Text, View } from 'react-native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useAuth } from '../context/AuthContext';
@@ -24,47 +25,74 @@ const AuthStack = () => (
   </Stack.Navigator>
 );
 
+const getTabScreenOptions = (activeColor, iconEmoji) => ({
+  headerShown: false,
+  tabBarActiveTintColor: activeColor,
+  tabBarInactiveTintColor: COLORS.textDim,
+  tabBarStyle: {
+    backgroundColor: COLORS.surface,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+    height: Platform.OS === 'ios' ? 84 : 64,
+    paddingBottom: Platform.OS === 'ios' ? 24 : 10,
+    paddingTop: 8,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+  },
+  tabBarLabelStyle: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  tabBarIcon: ({ focused }) => (
+    <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ fontSize: focused ? 22 : 18, opacity: focused ? 1 : 0.65 }}>
+        {iconEmoji}
+      </Text>
+    </View>
+  ),
+});
+
 const StudentTabs = () => (
-  <Tab.Navigator screenOptions={{ 
-    headerShown: false,
-    tabBarStyle: { backgroundColor: COLORS.surface, borderTopWidth: 0 },
-    tabBarActiveTintColor: COLORS.primary,
-    tabBarInactiveTintColor: COLORS.textDim
-  }}>
-    <Tab.Screen name="Home" component={StudentDashboard} />
+  <Tab.Navigator screenOptions={getTabScreenOptions(COLORS.primary, '🚌')}>
+    <Tab.Screen 
+      name="Home" 
+      component={StudentDashboard} 
+      options={{ tabBarLabel: 'Bus Tracking' }}
+    />
   </Tab.Navigator>
 );
 
 const DriverTabs = () => (
-  <Tab.Navigator screenOptions={{ 
-    headerShown: false,
-    tabBarStyle: { backgroundColor: COLORS.surface, borderTopWidth: 0 },
-    tabBarActiveTintColor: COLORS.secondary,
-    tabBarInactiveTintColor: COLORS.textDim
-  }}>
-    <Tab.Screen name="Drive" component={DriverDashboard} />
+  <Tab.Navigator screenOptions={getTabScreenOptions(COLORS.secondary, '🧭')}>
+    <Tab.Screen 
+      name="Drive" 
+      component={DriverDashboard} 
+      options={{ tabBarLabel: 'Driver Console' }}
+    />
   </Tab.Navigator>
 );
 
 const CoordinatorTabs = () => (
-  <Tab.Navigator screenOptions={{ 
-    headerShown: false,
-    tabBarStyle: { backgroundColor: COLORS.surface, borderTopWidth: 0 },
-    tabBarActiveTintColor: COLORS.primary,
-    tabBarInactiveTintColor: COLORS.textDim
-  }}>
-    <Tab.Screen name="Manage" component={CoordinatorDashboard} />
+  <Tab.Navigator screenOptions={getTabScreenOptions(COLORS.primary, '📋')}>
+    <Tab.Screen 
+      name="Manage" 
+      component={CoordinatorDashboard} 
+      options={{ tabBarLabel: 'Coordination' }}
+    />
   </Tab.Navigator>
 );
 
 const AdminTabs = () => (
-  <Tab.Navigator screenOptions={{ 
-    headerShown: false,
-    tabBarStyle: { backgroundColor: COLORS.surface, borderTopWidth: 0 },
-    tabBarActiveTintColor: COLORS.primary,
-    tabBarInactiveTintColor: COLORS.textDim
-  }}>
-    <Tab.Screen name="Admin" component={AdminDashboard} />
+  <Tab.Navigator screenOptions={getTabScreenOptions(COLORS.primary, '⚙️')}>
+    <Tab.Screen 
+      name="Admin" 
+      component={AdminDashboard} 
+      options={{ tabBarLabel: 'Admin Console' }}
+    />
   </Tab.Navigator>
 );
 

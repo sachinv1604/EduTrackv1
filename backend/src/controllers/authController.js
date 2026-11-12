@@ -11,8 +11,10 @@
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
+const Route = require('../models/Route');
 const Otp = require('../models/OTP');
 const { sendOtpEmail } = require('../utils/email');
+const { sendPushNotification } = require('../utils/fcm');
 
 /**
  * Helper: Generate JSON Web Token (JWT)
@@ -82,6 +84,63 @@ const registerUser = async (req, res) => {
     });
 
     if (user) {
+      // Dispatches push notification pop up to respective coordinator or admin
+      try {
+        const targetRole = role || 'student';
+        if (targetRole === 'student' && requestedRoute) {
+          // Find respective coordinator for the student's requested route
+          const route = await Route.findById(requestedRoute);
+          let coordinator = null;
+
+          if (route && route.coordinatorId) {
+            coordinator = await User.findById(route.coordinatorId);
+          }
+
+          if (!coordinator) {
+            coordinator = await User.findOne({
+              role: 'coordinator',
+              assignedRoute: requestedRoute,
+              isApproved: true
+            });
+          }
+
+          if (coordinator && coordinator.fcmToken) {
+            const routeName = route ? route.name : 'your route';
+            await sendPushNotification(
+              coordinator.fcmToken,
+              '🔔 New Registration Request',
+              `${name} has requested to join ${routeName}. Tap to review and approve.`,
+              {
+                type: 'NEW_REGISTRATION_REQUEST',
+                studentId: user._id.toString(),
+                studentName: name,
+                routeId: requestedRoute.toString()
+              }
+            );
+            console.log(`[AUTH] Sent FCM registration alert to coordinator ${coordinator.name} for student ${name}`);
+          }
+        } else if (targetRole === 'coordinator' || targetRole === 'driver') {
+          // Alert admins of staff registration
+          const admins = await User.find({ role: 'admin', isApproved: true });
+          for (const adminUser of admins) {
+            if (adminUser.fcmToken) {
+              await sendPushNotification(
+                adminUser.fcmToken,
+                '🔔 New Staff Registration Request',
+                `${name} has registered as a ${targetRole}. Tap to review and approve.`,
+                {
+                  type: 'NEW_STAFF_REGISTRATION',
+                  userId: user._id.toString(),
+                  role: targetRole
+                }
+              );
+            }
+          }
+        }
+      } catch (notifErr) {
+        console.error('[AUTH_REGISTRATION_NOTIF_ERR]', notifErr);
+      }
+
       res.status(201).json({
         message: 'Account created! Please wait for administrative approval before logging in.'
       });
@@ -293,11 +352,60 @@ const resetPassword = async (req, res) => {
   }
 };
 
+/**
+ * @desc    Withdraw pending registration request
+ * @route   POST /api/auth/withdraw-request
+ * @access  Public
+ */
+const withdrawRegistrationRequest = async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required to withdraw your request' });
+    }
+
+    const lowercaseEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: lowercaseEmail });
+
+    if (!user) {
+      return res.status(404).json({ message: 'No registration request found for this email address' });
+    }
+
+    // Verify password for security
+    const isMatch = await bcrypt.compare(password, user.passwordHash);
+    if (!isMatch) {
+      return res.status(401).json({ message: 'Incorrect password. Cannot verify identity to withdraw request.' });
+    }
+
+    // Guard: Only unapproved requests can be withdrawn
+    if (user.isApproved) {
+      return res.status(400).json({ 
+        message: 'This account has already been approved. Please log in or contact an administrator to make changes.' 
+      });
+    }
+
+    // Delete the unapproved user record
+    await User.findByIdAndDelete(user._id);
+    await Otp.deleteMany({ email: lowercaseEmail });
+
+    console.log(`[AUTH] Registration request withdrawn for ${lowercaseEmail} (Role: ${user.role})`);
+
+    res.status(200).json({ 
+      message: 'Your registration request has been successfully withdrawn. You can now register again with the correct details.' 
+    });
+  } catch (error) {
+    console.error('[AUTH_WITHDRAW_ERR]', error);
+    res.status(500).json({ message: 'Server error while withdrawing request', error: error.message });
+  }
+};
+
 module.exports = {
   registerUser,
   loginUser,
   getMe,
   updateMe,
   forgotPassword,
-  resetPassword
+  resetPassword,
+  withdrawRegistrationRequest
 };

@@ -56,13 +56,16 @@ const getStudentsByRoute = async (req, res) => {
 
     /**
      * FILTERING QUERY
-     * We look for students whose "subscribedRoutes" array includes 
+     * We look for students whose "subscribedRoutes" or "assignedRoute" includes 
      * the coordinator's assigned route ID.
      */
     const students = await User.find({
       role: 'student',
-      subscribedRoutes: assignedRoute 
-    }).select('name email phone');
+      $or: [
+        { subscribedRoutes: assignedRoute },
+        { assignedRoute: assignedRoute }
+      ]
+    }).select('name email phone feesPaid createdAt');
 
     res.status(200).json(students);
   } catch (error) {
@@ -239,6 +242,55 @@ const getMe = async (req, res) => {
   }
 };
 
+/**
+ * @desc    Update student fees paid status (Coordinator & Admin)
+ * @route   PUT /api/users/:id/fees-status
+ * @access  Private (Coordinator, Admin)
+ */
+const updateStudentFeesStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { feesPaid } = req.body;
+
+    const student = await User.findById(id);
+
+    if (!student) {
+      return res.status(404).json({ message: 'Student not found' });
+    }
+
+    if (student.role !== 'student') {
+      return res.status(400).json({ message: 'Fees status can only be updated for students' });
+    }
+
+    // Role check for coordinator: must be assigned to coordinator's route
+    if (req.user.role === 'coordinator') {
+      const coordRoute = req.user.assignedRoute ? req.user.assignedRoute.toString() : null;
+      const isStudentOnRoute = 
+        (student.assignedRoute && student.assignedRoute.toString() === coordRoute) ||
+        (student.subscribedRoutes && student.subscribedRoutes.some(r => r.toString() === coordRoute));
+
+      if (!coordRoute || !isStudentOnRoute) {
+        return res.status(403).json({ message: 'You can only update fee status for students on your route' });
+      }
+    }
+
+    // Update feesPaid
+    student.feesPaid = typeof feesPaid === 'boolean' ? feesPaid : !student.feesPaid;
+    await student.save();
+
+    console.log(`[USER] Fees status for ${student.name} (${student.email}) set to: ${student.feesPaid ? 'PAID' : 'UNPAID'} by ${req.user.name}`);
+
+    res.status(200).json({
+      message: `Fees status updated to ${student.feesPaid ? 'Paid' : 'Unpaid'}`,
+      feesPaid: student.feesPaid,
+      studentId: student._id
+    });
+  } catch (error) {
+    console.error('[USER_FEES_UPDATE_ERR]', error);
+    res.status(500).json({ message: 'Error updating fees status', error: error.message });
+  }
+};
+
 module.exports = {
   updateFCMToken,
   getStudentsByRoute,
@@ -246,5 +298,6 @@ module.exports = {
   updateUserRole,
   getPendingApprovals,
   approveUser,
-  getMe
+  getMe,
+  updateStudentFeesStatus
 };
