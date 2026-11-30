@@ -1,40 +1,32 @@
-/**
- * Forgot Password Screen
- * 
- * Provides a secure, multi-step premium flow for resetting password:
- * Step 1: User inputs registered email to receive OTP.
- * Step 2: User inputs OTP code and their new password to securely reset.
- */
 import React, { useState } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   TextInput,
-  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Platform,
-  ScrollView
+  ScrollView,
 } from 'react-native';
-import { COLORS } from '../theme/colors';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { COLORS, FONTS, RADIUS, SPACING } from '../theme/colors';
 import authService from '../services/authService';
+import PressableScale from '../components/PressableScale';
+import Icon from '../components/Icon';
+import { Skeleton } from '../components/Skeleton';
 
 const ForgotPasswordScreen = ({ navigation }) => {
-  // 1. STATE & CONTROLS
-  const [step, setStep] = useState(1); // 1 = Request OTP, 2 = Verify OTP & Reset
+  const insets = useSafeAreaInsets();
+
+  const [step, setStep] = useState(1);
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [focusedField, setFocusedField] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  /**
-   * STEP 1: REQUEST OTP
-   * Validates email format and sends to /api/auth/forgot-password
-   */
   const handleRequestOtp = async () => {
     if (!email) {
       Alert.alert('Email Required', 'Please enter your registered email address.');
@@ -50,8 +42,11 @@ const ForgotPasswordScreen = ({ navigation }) => {
     setIsLoading(true);
     try {
       const response = await authService.forgotPassword(email.trim());
-      Alert.alert('Code Sent 📬', response.message || 'OTP verification code sent to your email.');
-      setStep(2); // Transition to verification & reset step
+      Alert.alert(
+        'Verification Code Sent',
+        response.message || 'A 6-digit verification code has been sent to your email.'
+      );
+      setStep(2);
     } catch (error) {
       Alert.alert('Request Failed', error.toString());
     } finally {
@@ -59,10 +54,6 @@ const ForgotPasswordScreen = ({ navigation }) => {
     }
   };
 
-  /**
-   * STEP 2: VERIFY & RESET PASSWORD
-   * Submits OTP and new hashed password to /api/auth/reset-password
-   */
   const handleResetPassword = async () => {
     if (!otp || !newPassword || !confirmPassword) {
       Alert.alert('Missing Fields', 'Please fill in all verification and password fields.');
@@ -70,7 +61,7 @@ const ForgotPasswordScreen = ({ navigation }) => {
     }
 
     if (otp.trim().length !== 6) {
-      Alert.alert('Invalid OTP', 'The verification code must be exactly 6 digits.');
+      Alert.alert('Invalid Code', 'The verification code must be exactly 6 digits.');
       return;
     }
 
@@ -86,11 +77,15 @@ const ForgotPasswordScreen = ({ navigation }) => {
 
     setIsLoading(true);
     try {
-      const response = await authService.resetPassword(email.trim(), otp.trim(), newPassword);
+      const response = await authService.resetPassword(
+        email.trim(),
+        otp.trim(),
+        newPassword
+      );
       Alert.alert(
-        'Success 🎉', 
-        response.message || 'Your password has been reset successfully!',
-        [{ text: 'Log In Now', onPress: () => navigation.navigate('Login') }]
+        'Password Updated',
+        response.message || 'Your password has been reset successfully.',
+        [{ text: 'Sign In Now', onPress: () => navigation.navigate('Login') }]
       );
     } catch (error) {
       Alert.alert('Reset Failed', error.toString());
@@ -100,118 +95,154 @@ const ForgotPasswordScreen = ({ navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        {
+          paddingTop: Math.max(insets.top, 16),
+          paddingBottom: Math.max(insets.bottom, 20),
+        },
+      ]}
+    >
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
       >
-        <ScrollView contentContainerStyle={styles.scrollContainer} keyboardShouldPersistTaps="handled">
-          <View style={styles.content}>
-            {/* Back Button */}
-            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-              <Text style={styles.backButtonText}>← Back to Login</Text>
-            </TouchableOpacity>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Back */}
+          <PressableScale
+            onPress={() => navigation.goBack()}
+            style={styles.backBtn}
+            hitSlop={8}
+          >
+            <Icon name="arrowLeft" size={15} color={COLORS.textMuted} />
+            <Text style={styles.backBtnText}>Back to Sign In</Text>
+          </PressableScale>
 
-            <Text style={styles.title}>Account Recovery</Text>
-            <Text style={styles.subtitle}>
-              {step === 1
-                ? 'Enter your registered email address to receive a secure 6-digit numeric OTP code.'
-                : `We sent a secure code to: ${email.toLowerCase()}. Enter it below to define your new password.`}
-            </Text>
-
-            {step === 1 ? (
-              // STEP 1 UI: EMAIL FORM
-              <View style={styles.form}>
-                <View style={styles.inputContainer}>
-                  <Text style={styles.label}>Registered Email</Text>
-                  <TextInput
-                    placeholder="example@college.com"
-                    placeholderTextColor={COLORS.textDim}
-                    style={styles.input}
-                    value={email}
-                    onChangeText={setEmail}
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                  />
-                </View>
-
-                <TouchableOpacity
-                  style={styles.actionButton}
-                  onPress={handleRequestOtp}
-                  disabled={isLoading}
-                >
-                  {isLoading ? (
-                    <ActivityIndicator color={COLORS.white} />
-                  ) : (
-                    <Text style={styles.buttonText}>Send Verification OTP</Text>
-                  )}
-                </TouchableOpacity>
-              </View>
-            ) : (
-              // STEP 2 UI: OTP & NEW PASSWORD FORM
-              <View style={styles.form}>
-                <View style={styles.inputContainer}>
-                  <Text style={styles.label}>6-Digit Verification Code</Text>
-                  <TextInput
-                    placeholder="000000"
-                    placeholderTextColor={COLORS.textDim}
-                    style={[styles.input, styles.otpInput]}
-                    value={otp}
-                    onChangeText={setOtp}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                  />
-                </View>
-
-                <View style={styles.inputContainer}>
-                  <Text style={styles.label}>New Password</Text>
-                  <TextInput
-                    placeholder="At least 6 characters"
-                    placeholderTextColor={COLORS.textDim}
-                    secureTextEntry={true}
-                    style={styles.input}
-                    value={newPassword}
-                    onChangeText={setNewPassword}
-                  />
-                </View>
-
-                <View style={styles.inputContainer}>
-                  <Text style={styles.label}>Confirm New Password</Text>
-                  <TextInput
-                    placeholder="Repeat new password"
-                    placeholderTextColor={COLORS.textDim}
-                    secureTextEntry={true}
-                    style={styles.input}
-                    value={confirmPassword}
-                    onChangeText={setConfirmPassword}
-                  />
-                </View>
-
-                <TouchableOpacity
-                  style={styles.actionButton}
-                  onPress={handleResetPassword}
-                  disabled={isLoading}
-                >
-                  {isLoading ? (
-                    <ActivityIndicator color={COLORS.white} />
-                  ) : (
-                    <Text style={styles.buttonText}>Reset Password</Text>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => setStep(1)}
-                  style={styles.resendButton}
-                  disabled={isLoading}
-                >
-                  <Text style={styles.resendText}>Wrong email? Request code again</Text>
-                </TouchableOpacity>
-              </View>
-            )}
+          {/* Step Indicator */}
+          <View style={styles.stepPill}>
+            <Text style={styles.stepPillText}>STEP {step} OF 2</Text>
           </View>
+
+          <Text style={styles.title}>Account recovery</Text>
+          <Text style={styles.subtitle}>
+            {step === 1
+              ? 'Enter your registered Refleeto email address to receive a 6-digit verification code.'
+              : `Enter the 6-digit code sent to ${email.toLowerCase()} and choose a new password.`}
+          </Text>
+
+          {step === 1 ? (
+            <View style={styles.form}>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>Registered email</Text>
+                <TextInput
+                  placeholder="aarav.sharma@college.edu"
+                  placeholderTextColor={COLORS.textSubtle}
+                  style={[styles.input, focusedField === 'email' && styles.inputFocused]}
+                  value={email}
+                  onChangeText={setEmail}
+                  onFocus={() => setFocusedField('email')}
+                  onBlur={() => setFocusedField(null)}
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                />
+              </View>
+
+              <PressableScale
+                style={styles.primaryBtn}
+                onPress={handleRequestOtp}
+                disabled={isLoading}
+              >
+                {isLoading ? (
+                  <View style={styles.loadingRow}>
+                    <Skeleton width={16} height={16} borderRadius={8} style={{ backgroundColor: 'rgba(9,9,11,0.35)' }} />
+                    <Text style={styles.primaryBtnText}>Sending code...</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.primaryBtnText}>Send Verification Code</Text>
+                )}
+              </PressableScale>
+            </View>
+          ) : (
+            <View style={styles.form}>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>6-digit verification code</Text>
+                <TextInput
+                  placeholder="000000"
+                  placeholderTextColor={COLORS.textSubtle}
+                  style={[
+                    styles.input,
+                    styles.otpInput,
+                    focusedField === 'otp' && styles.inputFocused,
+                  ]}
+                  value={otp}
+                  onChangeText={setOtp}
+                  onFocus={() => setFocusedField('otp')}
+                  onBlur={() => setFocusedField(null)}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>New password</Text>
+                <TextInput
+                  placeholder="Minimum 6 characters"
+                  placeholderTextColor={COLORS.textSubtle}
+                  secureTextEntry
+                  style={[styles.input, focusedField === 'newPass' && styles.inputFocused]}
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  onFocus={() => setFocusedField('newPass')}
+                  onBlur={() => setFocusedField(null)}
+                />
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.label}>Confirm new password</Text>
+                <TextInput
+                  placeholder="Re-enter new password"
+                  placeholderTextColor={COLORS.textSubtle}
+                  secureTextEntry
+                  style={[styles.input, focusedField === 'confirmPass' && styles.inputFocused]}
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  onFocus={() => setFocusedField('confirmPass')}
+                  onBlur={() => setFocusedField(null)}
+                />
+              </View>
+
+              <PressableScale
+                style={styles.primaryBtn}
+                onPress={handleResetPassword}
+                disabled={isLoading}
+              >
+                {isLoading ? (
+                  <View style={styles.loadingRow}>
+                    <Skeleton width={16} height={16} borderRadius={8} style={{ backgroundColor: 'rgba(9,9,11,0.35)' }} />
+                    <Text style={styles.primaryBtnText}>Updating password...</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.primaryBtnText}>Reset Password</Text>
+                )}
+              </PressableScale>
+
+              <PressableScale
+                onPress={() => setStep(1)}
+                style={styles.resendBtn}
+                disabled={isLoading}
+              >
+                <Text style={styles.resendText}>Wrong email? Request code again</Text>
+              </PressableScale>
+            </View>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -220,86 +251,114 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
-  scrollContainer: {
+  scrollContent: {
     flexGrow: 1,
-    justifyContent: 'center',
+    paddingHorizontal: SPACING.xxl,
+    paddingVertical: SPACING.lg,
   },
-  content: {
-    padding: 30,
-  },
-  backButton: {
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
     alignSelf: 'flex-start',
-    marginBottom: 30,
-    paddingVertical: 5,
+    gap: 6,
+    paddingVertical: SPACING.xs,
+    marginBottom: SPACING.xxl,
   },
-  backButtonText: {
-    color: COLORS.primary,
-    fontWeight: 'bold',
+  backBtnText: {
+    color: COLORS.textMuted,
     fontSize: 14,
+    fontWeight: '500',
+  },
+  stepPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.xs,
+    marginBottom: SPACING.md,
+  },
+  stepPillText: {
+    color: COLORS.textMuted,
+    fontSize: 10,
+    fontFamily: FONTS.mono,
+    fontWeight: '700',
+    letterSpacing: 0.6,
   },
   title: {
-    fontSize: 32,
-    fontWeight: 'bold',
     color: COLORS.text,
-    marginBottom: 10,
+    fontSize: 26,
+    fontWeight: '700',
+    letterSpacing: -0.6,
+    marginBottom: 8,
   },
   subtitle: {
+    color: COLORS.textMuted,
     fontSize: 14,
-    color: COLORS.textDim,
-    lineHeight: 22,
-    marginBottom: 30,
+    lineHeight: 20,
+    marginBottom: SPACING.xxl,
   },
   form: {
     width: '100%',
   },
-  inputContainer: {
-    marginBottom: 20,
+  fieldGroup: {
+    marginBottom: SPACING.lg,
   },
   label: {
-    color: COLORS.text,
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 8,
+    color: COLORS.textMuted,
+    fontSize: 13,
+    fontWeight: '500',
+    marginBottom: SPACING.sm,
   },
   input: {
-    backgroundColor: COLORS.surface,
-    padding: 15,
-    borderRadius: 12,
-    color: COLORS.text,
+    backgroundColor: COLORS.surfaceInput,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 13,
+    color: COLORS.text,
+    fontSize: 15,
+  },
+  inputFocused: {
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.surfaceElevated,
   },
   otpInput: {
+    fontFamily: FONTS.mono,
     fontSize: 22,
-    fontWeight: 'bold',
+    fontWeight: '700',
     letterSpacing: 8,
     textAlign: 'center',
   },
-  actionButton: {
-    backgroundColor: COLORS.primary,
-    padding: 18,
-    borderRadius: 12,
+  primaryBtn: {
+    backgroundColor: COLORS.ctaBg,
+    height: 48,
+    borderRadius: RADIUS.md,
+    justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 10,
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 5,
+    marginTop: SPACING.sm,
   },
-  buttonText: {
-    color: COLORS.white,
-    fontWeight: 'bold',
-    fontSize: 18,
-  },
-  resendButton: {
-    marginTop: 20,
+  loadingRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  primaryBtnText: {
+    color: COLORS.ctaText,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  resendBtn: {
+    marginTop: SPACING.xl,
+    alignItems: 'center',
+    paddingVertical: SPACING.xs,
   },
   resendText: {
-    color: COLORS.secondary,
+    color: COLORS.textMuted,
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '500',
   },
 });
 

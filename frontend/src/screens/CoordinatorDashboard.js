@@ -1,32 +1,22 @@
-/**
- * Coordinator Dashboard Screen
- * 
- * This is a multi-functional hub. Coordinators can:
- * 1. Tracking: Monitor their assigned bus.
- * 2. Students: See who is on their bus.
- * 3. Broadcast: Send push notifications to their route.
- * 4. Approvals: Approve new students joining the route.
- */
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  View, 
-  Text, 
-  TouchableOpacity, 
-  StyleSheet, 
-  SafeAreaView, 
-  ScrollView, 
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
   FlatList,
   TextInput,
   Alert,
-  ActivityIndicator,
-  Dimensions,
   Linking,
   RefreshControl,
-  Modal
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CheckpointProgressBar from '../components/CheckpointProgressBar';
 import ProfileModal from '../components/ProfileModal';
-import { COLORS } from '../theme/colors';
+import PressableScale from '../components/PressableScale';
+import Icon from '../components/Icon';
+import { Skeleton, SkeletonDashboard, SkeletonList } from '../components/Skeleton';
+import { COLORS, FONTS, RADIUS, SPACING } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 import busService from '../services/busService';
 import userService from '../services/userService';
@@ -34,47 +24,41 @@ import trackingService from '../services/trackingService';
 import noticeService from '../services/noticeService';
 
 const CoordinatorDashboard = () => {
-  // 1. STATE MANAGEMENT
+  const insets = useSafeAreaInsets();
   const { logout, user } = useAuth();
-  const [activeTab, setActiveTab] = useState('bus'); // Controls which sub-screen is visible
-  const [bus, setBus] = useState(null); // The physical bus/route info
-  const busRef = useRef(null); // Ref to avoid React stale closure bug in polling
-  const [students, setStudents] = useState([]); // List of approved students
-  const [pendingStudents, setPendingStudents] = useState([]); // List of students waiting for approval
-  const [status, setStatus] = useState(null); // Real-time GPS status of the bus
+
+  const [activeTab, setActiveTab] = useState('bus');
+  const [bus, setBus] = useState(null);
+  const busRef = useRef(null);
+  const [students, setStudents] = useState([]);
+  const [pendingStudents, setPendingStudents] = useState([]);
+  const [status, setStatus] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [approving, setApproving] = useState(null); // ID of student currently being approved
-  const [updatingFeesId, setUpdatingFeesId] = useState(null); // ID of student whose fees are being toggled
+  const [approving, setApproving] = useState(null);
+  const [updatingFeesId, setUpdatingFeesId] = useState(null);
   const [isProfileModalVisible, setIsProfileModalVisible] = useState(false);
 
-  // NOTICE FORM STATE
+  // Notice Form State
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeContent, setNoticeContent] = useState('');
-  const [targetRoles, setTargetRoles] = useState(['student']); 
+  const [targetRoles] = useState(['student']);
+  const [sendingNotice, setSendingNotice] = useState(false);
 
-  /**
-   * DATA FETCHING (The "Big Refresh")
-   * Combines data from 4 different API endpoints to populate the dashboard.
-   */
   const fetchData = async () => {
     setIsLoading(true);
     try {
-      // 1. Get assigned bus
       const buses = await busService.getCoordinatorBuses();
       const myBus = Array.isArray(buses) ? buses[0] : buses;
-      setBus(myBus); 
+      setBus(myBus);
       busRef.current = myBus;
-      
-      // 2. Get approved students for this route
-      const studentsData = await userService.getRouteStudents();
-      setStudents(studentsData);
 
-      // 3. Get students waiting for approval
+      const studentsData = await userService.getRouteStudents();
+      setStudents(studentsData || []);
+
       const pendingData = await userService.getPendingApprovals();
       setPendingStudents(pendingData || []);
-      
-      // 4. Get initial tracking status
+
       if (myBus) {
         try {
           const routeId = myBus.routeId?._id || myBus.routeId || myBus._id;
@@ -94,21 +78,17 @@ const CoordinatorDashboard = () => {
   const onRefresh = React.useCallback(async () => {
     setRefreshing(true);
     try {
-      // 1. Get assigned bus
       const buses = await busService.getCoordinatorBuses();
       const myBus = Array.isArray(buses) ? buses[0] : buses;
       setBus(myBus);
       busRef.current = myBus;
-      
-      // 2. Get approved students for this route
-      const studentsData = await userService.getRouteStudents();
-      setStudents(studentsData);
 
-      // 3. Get students waiting for approval
+      const studentsData = await userService.getRouteStudents();
+      setStudents(studentsData || []);
+
       const pendingData = await userService.getPendingApprovals();
       setPendingStudents(pendingData || []);
-      
-      // 4. Get initial tracking status
+
       if (myBus) {
         try {
           const routeId = myBus.routeId?._id || myBus.routeId || myBus._id;
@@ -125,10 +105,6 @@ const CoordinatorDashboard = () => {
     }
   }, []);
 
-  /**
-   * LIVE STATUS POLLING
-   * Updates only the tracking data every 6 seconds.
-   */
   const fetchBusStatus = async () => {
     const currentBus = busRef.current;
     if (!currentBus) return;
@@ -141,60 +117,51 @@ const CoordinatorDashboard = () => {
     }
   };
 
-  // Run initialization on mount & poll bus tracking strictly
   useEffect(() => {
     fetchData();
     const interval = setInterval(fetchBusStatus, 6000);
-    return () => clearInterval(interval); // Cleanup polling on exit
+    return () => clearInterval(interval);
   }, []);
 
-  // Fetch latest approvals on-demand whenever coordinator opens the Approvals tab
   useEffect(() => {
     if (activeTab === 'approvals') {
-      userService.getPendingApprovals()
+      userService
+        .getPendingApprovals()
         .then((res) => setPendingStudents(res || []))
         .catch((err) => console.log('[Coordinator] Approvals tab fetch error:', err));
     }
   }, [activeTab]);
 
-  /**
-   * BROADCAST NOTICE
-   * Sends a message to the route's residents (students/drivers).
-   */
   const handleSendNotice = async () => {
-    if (!noticeTitle || !noticeContent) {
-      Alert.alert('Missing Info', 'Please provide a title and content.');
+    if (!noticeTitle.trim() || !noticeContent.trim()) {
+      Alert.alert('Missing Details', 'Please provide both a notice title and content.');
       return;
     }
 
-    setIsLoading(true);
+    setSendingNotice(true);
     try {
       await noticeService.createNotice({
-        title: noticeTitle,
-        content: noticeContent,
+        title: noticeTitle.trim(),
+        content: noticeContent.trim(),
         targetRoles: JSON.stringify(targetRoles),
-        targetRoutes: JSON.stringify([bus?._id]) // Restricted to THIS coordinator's bus
+        targetRoutes: JSON.stringify([bus?._id]),
       });
-      Alert.alert('Success', 'Notice broadcasted via Push Notification!');
+      Alert.alert('Notice Sent', 'Announcement broadcasted via push notification.');
       setNoticeTitle('');
       setNoticeContent('');
     } catch (error) {
       Alert.alert('Notice Failed', error.toString());
     } finally {
-      setIsLoading(false);
+      setSendingNotice(false);
     }
   };
 
-  /**
-   * APPROVE STUDENT
-   * Moving a student from "Pending" to "Approved".
-   */
   const handleApprove = async (userId) => {
     setApproving(userId);
     try {
       await userService.approveUser(userId);
       Alert.alert('Approved', 'Student has been added to the route.');
-      fetchData(); // Refresh lists
+      fetchData();
     } catch (err) {
       Alert.alert('Error', err.toString());
     } finally {
@@ -202,79 +169,6 @@ const CoordinatorDashboard = () => {
     }
   };
 
-  /**
-   * TAB 1: BUS TRACKING
-   * Shows the progress bar and driver contact info.
-   */
-  const renderBusTab = () => (
-    <ScrollView 
-      style={styles.tabContent}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={onRefresh}
-          tintColor={COLORS.primary}
-          colors={[COLORS.primary]}
-        />
-      }
-    >
-      {!bus ? (
-        <View style={styles.emptyContainer}>
-          <Text style={styles.emptyIcon}>🚌</Text>
-          <Text style={styles.emptyTitle}>No Bus Assigned</Text>
-          <Text style={styles.emptySubtitle}>
-            Contact Admin to link your account to a specific route.
-          </Text>
-        </View>
-      ) : (
-        <>
-          <View style={styles.trackingCard}>
-            <View style={styles.cardHeader}>
-              <Text style={styles.cardTitle}>Live Tracking</Text>
-              <View style={[styles.badge, { backgroundColor: status?.isActive ? COLORS.secondary : COLORS.textDim }]}>
-                <Text style={styles.badgeText}>{status?.isActive ? 'ACTIVE' : 'OFFLINE'}</Text>
-              </View>
-            </View>
-            
-            <CheckpointProgressBar 
-              checkpoints={status?.checkpoints || bus?.routeId?.checkpoints || bus?.checkpoints || []}
-              currentCheckpointIndex={(status?.lastDepartedCheckpointIndex ?? -1) + 1}
-              arrivedAtCheckpoint={status?.arrivedAtCheckpoint}
-            />
-
-            {!status?.isActive && (
-              <View style={styles.offlineBox}>
-                <Text style={styles.offlineText}>
-                  {status?.setupMode ? 'Route is currently in setup mode.' : 'Bus is currently offline.'}
-                </Text>
-              </View>
-            )}
-          </View>
-
-          <View style={styles.card}>
-            <Text style={styles.cardLabel}>Assigned Bus</Text>
-            <Text style={styles.cardValue}>{bus?.registrationNo || 'N/A'}</Text>
-            <Text style={styles.cardSubValue}>Route: {bus?.routeId?.name || bus?.name || 'N/A'}</Text>
-            
-            <View style={styles.divider} />
-            
-            <Text style={styles.cardLabel}>Driver Detail</Text>
-            <Text style={styles.cardValue}>{bus?.driverId?.name || 'Unknown'}</Text>
-            {bus?.driverId?.phone && (
-              <TouchableOpacity onPress={() => Linking.openURL(`tel:${bus.driverId.phone}`)}>
-                <Text style={styles.phoneLink}>{bus.driverId.phone}</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        </>
-      )}
-    </ScrollView>
-  );
-
-  /**
-   * TOGGLE FEES STATUS
-   * Allows coordinator to mark student's fee payment as Paid or Unpaid.
-   */
   const handleToggleFees = (student) => {
     const isCurrentlyPaid = !!student.feesPaid;
     const actionText = isCurrentlyPaid ? 'Mark as Unpaid' : 'Mark as Paid';
@@ -282,50 +176,166 @@ const CoordinatorDashboard = () => {
       ? `Are you sure you want to mark ${student.name}'s fee status back to UNPAID?`
       : `Confirm that ${student.name} has paid their bus fees?`;
 
-    Alert.alert(
-      'Fees Payment Status',
-      message,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: actionText,
-          style: isCurrentlyPaid ? 'destructive' : 'default',
-          onPress: async () => {
-            setUpdatingFeesId(student._id);
-            try {
-              await userService.updateFeesStatus(student._id, !isCurrentlyPaid);
-              setStudents(prev =>
-                prev.map(s => s._id === student._id ? { ...s, feesPaid: !isCurrentlyPaid } : s)
-              );
-            } catch (err) {
-              Alert.alert('Update Failed', err.toString());
-            } finally {
-              setUpdatingFeesId(null);
-            }
+    Alert.alert('Fees Payment Status', message, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: actionText,
+        style: isCurrentlyPaid ? 'destructive' : 'default',
+        onPress: async () => {
+          setUpdatingFeesId(student._id);
+          try {
+            await userService.updateFeesStatus(student._id, !isCurrentlyPaid);
+            setStudents((prev) =>
+              prev.map((s) =>
+                s._id === student._id ? { ...s, feesPaid: !isCurrentlyPaid } : s
+              )
+            );
+          } catch (err) {
+            Alert.alert('Update Failed', err.toString());
+          } finally {
+            setUpdatingFeesId(null);
           }
+        },
+      },
+    ]);
+  };
+
+  const bottomSpace = Math.max(insets.bottom, 16) + 24;
+
+  const renderBusTab = () => {
+    if (isLoading && !bus) {
+      return <SkeletonDashboard />;
+    }
+
+    return (
+      <ScrollView
+        contentContainerStyle={[styles.scrollBody, { paddingBottom: bottomSpace }]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={COLORS.textMuted}
+            colors={[COLORS.primary]}
+          />
         }
-      ]
+      >
+        {!bus ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>No bus assigned yet</Text>
+            <Text style={styles.emptySubtitle}>
+              Contact your System Administrator to link your account to an active route.
+            </Text>
+          </View>
+        ) : (
+          <>
+            {/* Route & Driver Summary */}
+            <View style={styles.summarySection}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.eyebrow}>LIVE TRACKING</Text>
+                <View
+                  style={[
+                    styles.statusTag,
+                    status?.isActive ? styles.statusTagLive : styles.statusTagIdle,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.statusTagText,
+                      { color: status?.isActive ? COLORS.secondary : COLORS.textDim },
+                    ]}
+                  >
+                    {status?.isActive ? 'ACTIVE' : 'OFFLINE'}
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={styles.routeHeadline}>
+                {bus?.routeId?.name || bus?.name || 'Assigned Route'}
+              </Text>
+              <Text style={styles.regMeta}>
+                Vehicle {bus?.registrationNo || 'N/A'}
+              </Text>
+
+              {!status?.isActive && (
+                <View style={styles.offlineBanner}>
+                  <Text style={styles.offlineBannerText}>
+                    {status?.setupMode
+                      ? 'Route is currently in setup mode.'
+                      : 'Bus is currently offline.'}
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {/* Timeline */}
+            <View style={styles.timelineSection}>
+              <Text style={styles.sectionLabel}>STOP TIMELINE</Text>
+              <CheckpointProgressBar
+                checkpoints={
+                  status?.checkpoints || bus?.routeId?.checkpoints || bus?.checkpoints || []
+                }
+                currentCheckpointIndex={(status?.lastDepartedCheckpointIndex ?? -1) + 1}
+                arrivedAtCheckpoint={status?.arrivedAtCheckpoint}
+                nextCheckpointETA={status?.nextCheckpointETA}
+                isActive={!!status?.isActive}
+              />
+            </View>
+
+            {/* Driver Contact */}
+            <View style={styles.driverSection}>
+              <Text style={styles.sectionLabel}>ASSIGNED DRIVER</Text>
+              <View style={styles.driverCard}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.driverName}>
+                    {bus?.driverId?.name || 'Unassigned'}
+                  </Text>
+                  <Text style={styles.driverPhoneMeta}>
+                    {bus?.driverId?.phone || 'No phone number listed'}
+                  </Text>
+                </View>
+                {bus?.driverId?.phone ? (
+                  <PressableScale
+                    style={styles.callDriverBtn}
+                    onPress={() => Linking.openURL(`tel:${bus.driverId.phone}`)}
+                  >
+                    <Icon name="phone" size={14} color={COLORS.text} />
+                    <Text style={styles.callDriverText}>Call</Text>
+                  </PressableScale>
+                ) : null}
+              </View>
+            </View>
+          </>
+        )}
+      </ScrollView>
     );
   };
 
-  /**
-   * TAB 2: STUDENT LIST
-   */
   const renderStudentsTab = () => {
-    const paidCount = students.filter(s => s.feesPaid).length;
+    const paidCount = students.filter((s) => s.feesPaid).length;
     const unpaidCount = students.length - paidCount;
 
+    if (isLoading && students.length === 0) {
+      return (
+        <View style={styles.listPad}>
+          <SkeletonList rows={5} />
+        </View>
+      );
+    }
+
     return (
-      <View style={styles.tabContent}>
-        <View style={styles.studentsHeaderRow}>
-          <Text style={styles.sectionTitle}>Approved Students ({students.length})</Text>
+      <View style={styles.flexOne}>
+        <View style={styles.listHeader}>
+          <Text style={styles.listHeaderTitle}>
+            Approved Students ({students.length})
+          </Text>
           {students.length > 0 && (
-            <View style={styles.feesStatsContainer}>
-              <View style={styles.statChipPaid}>
-                <Text style={styles.statChipPaidText}>✓ {paidCount} Paid</Text>
+            <View style={styles.statsRow}>
+              <View style={styles.statPaidPill}>
+                <Text style={styles.statPaidText}>{paidCount} Paid</Text>
               </View>
-              <View style={styles.statChipUnpaid}>
-                <Text style={styles.statChipUnpaidText}>• {unpaidCount} Pending</Text>
+              <View style={styles.statPendingPill}>
+                <Text style={styles.statPendingText}>{unpaidCount} Pending</Text>
               </View>
             </View>
           )}
@@ -334,204 +344,261 @@ const CoordinatorDashboard = () => {
         <FlatList
           data={students}
           keyExtractor={(item) => item._id}
-          renderItem={({ item }) => (
-            <View style={styles.studentItem}>
-              <View style={styles.studentInfoGroup}>
-                <Text style={styles.studentName} numberOfLines={1}>{item.name}</Text>
-                <Text style={styles.studentSubtext} numberOfLines={1}>
-                  {item.phone || item.email || 'Registered Student'}
-                </Text>
-                <View style={[styles.feeStatusPill, item.feesPaid ? styles.feePaidPill : styles.feePendingPill]}>
-                  <Text style={[styles.feeStatusPillText, item.feesPaid ? styles.feePaidPillText : styles.feePendingPillText]}>
-                    {item.feesPaid ? '✓ Fees Paid' : '⏳ Fees Pending'}
+          contentContainerStyle={[styles.flatListBody, { paddingBottom: bottomSpace }]}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => {
+            const paid = !!item.feesPaid;
+            const busy = updatingFeesId === item._id;
+
+            return (
+              <View style={styles.personRow}>
+                <View style={styles.personMeta}>
+                  <Text style={styles.personName} numberOfLines={1}>
+                    {item.name}
                   </Text>
+                  <Text style={styles.personSub} numberOfLines={1}>
+                    {item.phone || item.email || 'Registered Student'}
+                  </Text>
+                  <View
+                    style={[
+                      styles.feeTag,
+                      paid ? styles.feeTagPaid : styles.feeTagPending,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.feeTagText,
+                        { color: paid ? COLORS.secondary : COLORS.accent },
+                      ]}
+                    >
+                      {paid ? 'Fees Paid' : 'Fees Pending'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.personActions}>
+                  {/* Fees Paid Check Button */}
+                  <PressableScale
+                    style={[
+                      styles.feesCheckBtn,
+                      paid && styles.feesCheckBtnActive,
+                    ]}
+                    onPress={() => handleToggleFees(item)}
+                    disabled={busy}
+                  >
+                    <View
+                      style={[
+                        styles.checkBox,
+                        paid && styles.checkBoxActive,
+                      ]}
+                    >
+                      {paid && <Icon name="check" size={10} color={COLORS.background} />}
+                    </View>
+                    <Text
+                      style={[
+                        styles.feesCheckLabel,
+                        paid && styles.feesCheckLabelActive,
+                      ]}
+                    >
+                      {busy ? 'Saving...' : 'Fees Paid'}
+                    </Text>
+                  </PressableScale>
+
+                  {/* Call Button */}
+                  {item.phone ? (
+                    <PressableScale
+                      style={styles.callIconBtn}
+                      onPress={() => Linking.openURL(`tel:${item.phone}`)}
+                    >
+                      <Icon name="phone" size={15} color={COLORS.text} />
+                    </PressableScale>
+                  ) : null}
                 </View>
               </View>
-
-              <View style={styles.studentActionsGroup}>
-                {/* Fees Paid Check Button */}
-                <TouchableOpacity
-                  style={[
-                    styles.feesCheckButton,
-                    item.feesPaid && styles.feesCheckButtonActive
-                  ]}
-                  onPress={() => handleToggleFees(item)}
-                  disabled={updatingFeesId === item._id}
-                  activeOpacity={0.7}
-                >
-                  {updatingFeesId === item._id ? (
-                    <ActivityIndicator size="small" color={item.feesPaid ? COLORS.white : COLORS.secondary} />
-                  ) : (
-                    <>
-                      <View style={[styles.feesCheckBox, item.feesPaid && styles.feesCheckBoxActive]}>
-                        {item.feesPaid ? (
-                          <Text style={styles.feesCheckMark}>✓</Text>
-                        ) : null}
-                      </View>
-                      <Text style={[styles.feesButtonLabel, item.feesPaid && styles.feesButtonLabelActive]}>
-                        Fees Paid
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-
-                {/* Call Button */}
-                {item.phone && (
-                  <TouchableOpacity
-                    style={styles.callIcon}
-                    onPress={() => Linking.openURL(`tel:${item.phone}`)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.callIconText}>📞</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
+            );
+          }}
+          ListEmptyComponent={
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyTitle}>No students registered yet</Text>
+              <Text style={styles.emptySubtitle}>
+                Approved students on your route will appear here.
+              </Text>
             </View>
-          )}
-          ListEmptyComponent={<Text style={styles.emptyText}>No students registered yet.</Text>}
+          }
         />
       </View>
     );
   };
 
-  /**
-   * TAB 3: BROADCAST FORM
-   */
   const renderNoticeTab = () => (
-    <ScrollView style={styles.tabContent}>
-      <View style={styles.card}>
-        <Text style={styles.sectionTitle}>Broadcast Notice</Text>
-        
-        <Text style={styles.inputLabel}>Title</Text>
+    <ScrollView
+      contentContainerStyle={[styles.scrollBody, { paddingBottom: bottomSpace }]}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Text style={styles.formHeadline}>Broadcast Notice</Text>
+      <Text style={styles.formSub}>
+        Send an instant push notification to all students assigned to your route.
+      </Text>
+
+      <View style={styles.fieldGroup}>
+        <Text style={styles.inputLabel}>Notice title</Text>
         <TextInput
           style={styles.input}
           value={noticeTitle}
           onChangeText={setNoticeTitle}
-          placeholder="e.g. Bus Delay"
-          placeholderTextColor={COLORS.textDim}
+          placeholder="e.g. Morning Departure Delayed by 10m"
+          placeholderTextColor={COLORS.textSubtle}
         />
+      </View>
 
-        <Text style={styles.inputLabel}>Content</Text>
+      <View style={styles.fieldGroup}>
+        <Text style={styles.inputLabel}>Message details</Text>
         <TextInput
           style={[styles.input, styles.textArea]}
           value={noticeContent}
           onChangeText={setNoticeContent}
-          placeholder="Details..."
-          placeholderTextColor={COLORS.textDim}
+          placeholder="Write clear instructions for students on this route..."
+          placeholderTextColor={COLORS.textSubtle}
           multiline
+          textAlignVertical="top"
         />
-
-        {/* v3 Upgrade: Announcements are strictly broadcasted to route students */}
-
-        <TouchableOpacity style={styles.sendButton} onPress={handleSendNotice} disabled={isLoading}>
-          {isLoading ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.sendButtonText}>Send Notice</Text>}
-        </TouchableOpacity>
       </View>
+
+      <PressableScale
+        style={styles.primaryBtn}
+        onPress={handleSendNotice}
+        disabled={sendingNotice}
+      >
+        {sendingNotice ? (
+          <View style={styles.loadingRow}>
+            <Skeleton width={16} height={16} borderRadius={8} style={{ backgroundColor: 'rgba(9,9,11,0.35)' }} />
+            <Text style={styles.primaryBtnText}>Sending broadcast...</Text>
+          </View>
+        ) : (
+          <Text style={styles.primaryBtnText}>Send Notice</Text>
+        )}
+      </PressableScale>
     </ScrollView>
   );
 
-  /**
-   * TAB 4: APPROVALS LIST
-   */
   const renderApprovalsTab = () => (
-    <View style={styles.tabContent}>
-      <Text style={styles.sectionTitle}>Pending Requests ({pendingStudents.length})</Text>
+    <View style={styles.flexOne}>
+      <View style={styles.listHeader}>
+        <Text style={styles.listHeaderTitle}>
+          Pending Requests ({pendingStudents.length})
+        </Text>
+      </View>
+
       <FlatList
         data={pendingStudents}
         keyExtractor={(item) => item._id}
+        contentContainerStyle={[styles.flatListBody, { paddingBottom: bottomSpace }]}
+        showsVerticalScrollIndicator={false}
         renderItem={({ item }) => (
-          <View style={styles.studentItem}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.studentName}>{item.name}</Text>
-              <Text style={styles.studentId}>ID: {item.collegeId}</Text>
+          <View style={styles.personRow}>
+            <View style={styles.personMeta}>
+              <Text style={styles.personName}>{item.name}</Text>
+              <Text style={styles.personSub}>
+                {item.phone || item.email || (item.collegeId ? `ID: ${item.collegeId}` : 'Pending Student')}
+              </Text>
             </View>
-            <TouchableOpacity 
-              style={styles.approveButton}
+            <PressableScale
+              style={styles.approveBtn}
               onPress={() => handleApprove(item._id)}
               disabled={approving === item._id}
             >
-              {approving === item._id ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.approveButtonText}>Approve</Text>}
-            </TouchableOpacity>
+              <Text style={styles.approveBtnText}>
+                {approving === item._id ? 'Approving...' : 'Approve'}
+              </Text>
+            </PressableScale>
           </View>
         )}
-        ListEmptyComponent={<Text style={styles.emptyText}>No pending requests.</Text>}
+        ListEmptyComponent={
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>No pending requests</Text>
+            <Text style={styles.emptySubtitle}>
+              New student registration requests for your route will appear here.
+            </Text>
+          </View>
+        }
       />
     </View>
   );
 
+  const tabs = [
+    { key: 'bus', label: 'Tracking' },
+    { key: 'students', label: 'Students' },
+    { key: 'notice', label: 'Broadcast' },
+    { key: 'approvals', label: 'Approvals', count: pendingStudents.length },
+  ];
+
   return (
-    <SafeAreaView style={styles.container}>
-      {/* HEADER WITH TOP-LEFT PROFILE BUTTON */}
-      <View style={styles.header}>
-        <View style={styles.headerLeftGroup}>
-          <TouchableOpacity 
-            style={[styles.profileAvatarBtn, { backgroundColor: COLORS.accent }]}
+    <View style={styles.container}>
+      {/* SAFE-AREA HEADER WITH TOP-LEFT PROFILE BUTTON */}
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 6 }]}>
+        <View style={styles.headerLeft}>
+          <PressableScale
+            style={styles.avatarBtn}
             onPress={() => setIsProfileModalVisible(true)}
-            activeOpacity={0.8}
+            hitSlop={6}
           >
             <Text style={styles.avatarInitial}>
-              {user?.name ? user.name[0].toUpperCase() : '👤'}
+              {user?.name ? user.name[0].toUpperCase() : 'C'}
             </Text>
-          </TouchableOpacity>
+          </PressableScale>
 
-          <View style={styles.headerTextGroup}>
-            <Text style={styles.headerTitle} numberOfLines={1}>{user?.name}</Text>
-            <Text style={styles.headerSubtitle} numberOfLines={1}>
-              Route Coordinator • {bus?.routeId?.name || bus?.name || 'Assigned Route'}
+          <View style={styles.headerMeta}>
+            <Text style={styles.userName} numberOfLines={1}>
+              {user?.name || 'Coordinator'}
+            </Text>
+            <Text style={styles.designation} numberOfLines={1}>
+              Coordinator · {bus?.routeId?.name || bus?.name || 'Assigned Route'}
             </Text>
           </View>
         </View>
 
-        <TouchableOpacity 
-          style={styles.profileBadgeBtn} 
+        <PressableScale
+          style={styles.profileTrigger}
           onPress={() => setIsProfileModalVisible(true)}
-          activeOpacity={0.8}
+          hitSlop={6}
         >
-          <Text style={styles.profileBadgeText}>⚙️ Profile</Text>
-        </TouchableOpacity>
+          <Icon name="user" size={16} color={COLORS.textMuted} />
+        </PressableScale>
       </View>
 
-      {/* TOP TAB BAR */}
-      <View style={styles.tabBar}>
-        <TouchableOpacity 
-          style={[styles.tabItem, activeTab === 'bus' && styles.tabItemActive]}
-          onPress={() => setActiveTab('bus')}
-        >
-          <Text style={[styles.tabText, activeTab === 'bus' && styles.tabTextActive]}>Bus Tracking</Text>
-        </TouchableOpacity>
-        <TouchableOpacity 
-          style={[styles.tabItem, activeTab === 'students' && styles.tabItemActive]}
-          onPress={() => setActiveTab('students')}
-        >
-          <Text style={[styles.tabText, activeTab === 'students' && styles.tabTextActive]}>Students</Text>
-        </TouchableOpacity>
-        <TouchableOpacity 
-          style={[styles.tabItem, activeTab === 'notice' && styles.tabItemActive]}
-          onPress={() => setActiveTab('notice')}
-        >
-          <Text style={[styles.tabText, activeTab === 'notice' && styles.tabTextActive]}>Broadcast</Text>
-        </TouchableOpacity>
-        <TouchableOpacity 
-          style={[styles.tabItem, activeTab === 'approvals' && styles.tabItemActive]}
-          onPress={() => setActiveTab('approvals')}
-        >
-          <Text style={[styles.tabText, activeTab === 'approvals' && styles.tabTextActive]}>Approvals</Text>
-          {pendingStudents.length > 0 && (
-            <View style={styles.redBadge}>
-              <Text style={styles.badgeTextSmall}>{pendingStudents.length}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
+      {/* SEGMENTED CONTROL BAR */}
+      <View style={styles.tabBarWrap}>
+        <View style={styles.segmentedBar}>
+          {tabs.map((t) => {
+            const active = activeTab === t.key;
+            return (
+              <PressableScale
+                key={t.key}
+                style={[styles.segmentItem, active && styles.segmentItemActive]}
+                onPress={() => setActiveTab(t.key)}
+              >
+                <Text style={[styles.segmentLabel, active && styles.segmentLabelActive]}>
+                  {t.label}
+                </Text>
+                {t.count > 0 && (
+                  <View style={styles.countDot}>
+                    <Text style={styles.countDotText}>{t.count}</Text>
+                  </View>
+                )}
+              </PressableScale>
+            );
+          })}
+        </View>
       </View>
 
-      <View style={styles.content}>
+      <View style={styles.flexOne}>
         {activeTab === 'bus' && renderBusTab()}
         {activeTab === 'students' && renderStudentsTab()}
         {activeTab === 'notice' && renderNoticeTab()}
         {activeTab === 'approvals' && renderApprovalsTab()}
       </View>
 
-      {/* USER PROFILE MODAL */}
       <ProfileModal
         visible={isProfileModalVisible}
         onClose={() => setIsProfileModalVisible(false)}
@@ -539,7 +606,7 @@ const CoordinatorDashboard = () => {
         routeName={bus?.routeId?.name || bus?.name}
         onLogout={logout}
       />
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -548,435 +615,465 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
+  flexOne: {
+    flex: 1,
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    backgroundColor: COLORS.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.md,
+    backgroundColor: COLORS.background,
   },
-  headerLeftGroup: {
+  headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    marginRight: 10,
+    marginRight: SPACING.md,
   },
-  profileAvatarBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  avatarBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 3,
+    marginRight: SPACING.md,
   },
   avatarInitial: {
-    color: COLORS.white,
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  headerTextGroup: {
-    flex: 1,
-  },
-  headerTitle: {
-    color: COLORS.text,
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  headerSubtitle: {
     color: COLORS.accent,
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 2,
+    fontSize: 15,
+    fontWeight: '700',
   },
-  profileBadgeBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
+  headerMeta: {
+    flex: 1,
   },
-  profileBadgeText: {
+  userName: {
     color: COLORS.text,
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  designation: {
+    color: COLORS.textMuted,
     fontSize: 12,
-    fontWeight: '600',
+    marginTop: 1,
   },
-  tabBar: {
-    flexDirection: 'row',
-    marginHorizontal: 16,
-    marginTop: 14,
+  profileTrigger: {
+    width: 34,
+    height: 34,
+    borderRadius: RADIUS.sm,
     backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    padding: 5,
-    marginBottom: 16,
-  },
-  tabItem: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderRadius: 12,
-  },
-  tabItemActive: {
-    backgroundColor: COLORS.primary,
-  },
-  tabText: {
-    color: COLORS.textDim,
-    fontWeight: '600',
-    fontSize: 11, // Smaller to fit
-  },
-  tabTextActive: {
-    color: COLORS.white,
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 24,
-  },
-  tabContent: {
-    flex: 1,
-  },
-  trackingCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 24,
-    padding: 24,
-    marginBottom: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  cardTitle: {
-    color: COLORS.primary,
-    fontWeight: 'bold',
-    textTransform: 'uppercase',
-    letterSpacing: 1.2,
-    fontSize: 12,
-  },
-  badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  redBadge: {
-    position: 'absolute',
-    top: -5,
-    right: 5,
-    backgroundColor: COLORS.error,
-    borderRadius: 10,
-    minWidth: 18,
-    height: 18,
+    borderColor: COLORS.border,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  badgeText: {
-    color: COLORS.white,
+  tabBarWrap: {
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.md,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  segmentedBar: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 3,
+  },
+  segmentItem: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderRadius: RADIUS.sm,
+    gap: 4,
+  },
+  segmentItemActive: {
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+  },
+  segmentLabel: {
+    color: COLORS.textDim,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  segmentLabelActive: {
+    color: COLORS.text,
+    fontWeight: '600',
+  },
+  countDot: {
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: COLORS.accent,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+  },
+  countDotText: {
+    color: COLORS.black,
     fontSize: 10,
+    fontFamily: FONTS.mono,
     fontWeight: '800',
   },
-  badgeTextSmall: {
-    color: COLORS.white,
-    fontSize: 9,
-    fontWeight: 'bold',
+  scrollBody: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.xl,
   },
-  offlineBox: {
-    marginTop: 20,
-    padding: 15,
-    backgroundColor: 'rgba(255,255,255,0.02)',
-    borderRadius: 12,
-    alignItems: 'center',
+  listPad: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.md,
   },
-  offlineText: {
-    color: COLORS.textDim,
-    fontStyle: 'italic',
-    fontSize: 12,
-  },
-  card: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 24,
-    padding: 24,
-    marginBottom: 20,
-  },
-  cardLabel: {
-    color: COLORS.textDim,
-    fontSize: 12,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: 4,
-  },
-  cardValue: {
-    color: COLORS.text,
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  cardSubValue: {
-    color: COLORS.primary,
-    fontSize: 14,
-    marginTop: 2,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    marginVertical: 16,
-  },
-  phoneLink: {
-    color: COLORS.secondary,
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginTop: 4,
-  },
-  sectionTitle: {
-    color: COLORS.primary,
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  studentsHeaderRow: {
+  rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
-    flexWrap: 'wrap',
   },
-  feesStatsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  statChipPaid: {
-    backgroundColor: 'rgba(52, 211, 153, 0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    marginRight: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(52, 211, 153, 0.3)',
-  },
-  statChipPaidText: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  statChipUnpaid: {
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.25)',
-  },
-  statChipUnpaidText: {
-    color: COLORS.error,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  studentItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: COLORS.surface,
-    padding: 14,
-    borderRadius: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
-  },
-  studentInfoGroup: {
-    flex: 1,
-    marginRight: 10,
-  },
-  studentName: {
-    color: COLORS.text,
-    fontSize: 15,
-    fontWeight: 'bold',
-  },
-  studentSubtext: {
+  eyebrow: {
     color: COLORS.textDim,
-    fontSize: 12,
-    marginTop: 2,
+    fontSize: 11,
+    fontFamily: FONTS.mono,
+    fontWeight: '700',
+    letterSpacing: 0.8,
   },
-  feeStatusPill: {
-    alignSelf: 'flex-start',
+  summarySection: {
+    paddingBottom: SPACING.xl,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    marginBottom: SPACING.xl,
+  },
+  statusTag: {
     paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
+    paddingVertical: 3,
+    borderRadius: RADIUS.xs,
+    borderWidth: 1,
+  },
+  statusTagLive: {
+    backgroundColor: COLORS.secondaryMuted,
+    borderColor: COLORS.secondaryBorder,
+  },
+  statusTagIdle: {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.border,
+  },
+  statusTagText: {
+    fontSize: 10,
+    fontFamily: FONTS.mono,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  routeHeadline: {
+    color: COLORS.text,
+    fontSize: 24,
+    fontWeight: '700',
+    letterSpacing: -0.5,
     marginTop: 6,
   },
-  feePaidPill: {
-    backgroundColor: 'rgba(52, 211, 153, 0.15)',
+  regMeta: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    fontFamily: FONTS.mono,
+    marginTop: 3,
   },
-  feePendingPill: {
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+  offlineBanner: {
+    marginTop: SPACING.md,
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
-  feeStatusPillText: {
-    fontSize: 10,
+  offlineBannerText: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+  },
+  timelineSection: {
+    paddingBottom: SPACING.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    marginBottom: SPACING.xl,
+  },
+  sectionLabel: {
+    color: COLORS.textDim,
+    fontSize: 11,
+    fontFamily: FONTS.mono,
     fontWeight: '700',
-    letterSpacing: 0.3,
+    letterSpacing: 0.8,
+    marginBottom: SPACING.md,
   },
-  feePaidPillText: {
+  driverSection: {
+    marginBottom: SPACING.md,
+  },
+  driverCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.lg,
+  },
+  driverName: {
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  driverPhoneMeta: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontFamily: FONTS.mono,
+    marginTop: 3,
+  },
+  callDriverBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 8,
+    borderRadius: RADIUS.sm,
+  },
+  callDriverText: {
+    color: COLORS.text,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  listHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.md,
+  },
+  listHeaderTitle: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
+  statPaidPill: {
+    backgroundColor: COLORS.secondaryMuted,
+    borderWidth: 1,
+    borderColor: COLORS.secondaryBorder,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.xs,
+  },
+  statPaidText: {
     color: COLORS.secondary,
+    fontSize: 11,
+    fontFamily: FONTS.mono,
+    fontWeight: '700',
   },
-  feePendingPillText: {
-    color: '#F59E0B',
+  statPendingPill: {
+    backgroundColor: COLORS.accentMuted,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.xs,
   },
-  studentActionsGroup: {
+  statPendingText: {
+    color: COLORS.accent,
+    fontSize: 11,
+    fontFamily: FONTS.mono,
+    fontWeight: '700',
+  },
+  flatListBody: {
+    paddingHorizontal: SPACING.xl,
+  },
+  personRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: SPACING.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    gap: SPACING.md,
+  },
+  personMeta: {
+    flex: 1,
+  },
+  personName: {
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  personSub: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  feeTag: {
+    alignSelf: 'flex-start',
+    marginTop: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADIUS.xs,
+    borderWidth: 1,
+  },
+  feeTagPaid: {
+    backgroundColor: COLORS.secondaryMuted,
+    borderColor: COLORS.secondaryBorder,
+  },
+  feeTagPending: {
+    backgroundColor: COLORS.accentMuted,
+    borderColor: COLORS.accentBorder,
+  },
+  feeTagText: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  personActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: SPACING.sm,
   },
-  feesCheckButton: {
+  feesCheckBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    marginRight: 8,
+    borderColor: COLORS.borderStrong,
   },
-  feesCheckButtonActive: {
-    backgroundColor: 'rgba(52, 211, 153, 0.18)',
-    borderColor: COLORS.secondary,
+  feesCheckBtnActive: {
+    backgroundColor: COLORS.secondaryMuted,
+    borderColor: COLORS.secondaryBorder,
   },
-  feesCheckBox: {
-    width: 18,
-    height: 18,
+  checkBox: {
+    width: 15,
+    height: 15,
     borderRadius: 4,
     borderWidth: 1.5,
     borderColor: COLORS.textDim,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 6,
-    backgroundColor: 'transparent',
   },
-  feesCheckBoxActive: {
+  checkBoxActive: {
     backgroundColor: COLORS.secondary,
     borderColor: COLORS.secondary,
   },
-  feesCheckMark: {
-    color: '#0D1117',
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  feesButtonLabel: {
-    color: COLORS.textDim,
+  feesCheckLabel: {
+    color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: '600',
   },
-  feesButtonLabelActive: {
+  feesCheckLabelActive: {
     color: COLORS.secondary,
-    fontWeight: '700',
   },
-  callIcon: {
-    backgroundColor: 'rgba(52, 211, 153, 0.1)',
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+  callIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(52, 211, 153, 0.25)',
   },
-  callIconText: {
-    fontSize: 16,
+  approveBtn: {
+    backgroundColor: COLORS.ctaBg,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 9,
+    borderRadius: RADIUS.sm,
   },
-  emptyText: {
-    textAlign: 'center',
-    color: COLORS.textDim,
-    marginTop: 40,
+  approveBtnText: {
+    color: COLORS.ctaText,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  formHeadline: {
+    color: COLORS.text,
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+    marginBottom: 4,
+  },
+  formSub: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: SPACING.xl,
+  },
+  fieldGroup: {
+    marginBottom: SPACING.lg,
   },
   inputLabel: {
-    color: COLORS.text,
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 8,
-    marginTop: 16,
+    color: COLORS.textMuted,
+    fontSize: 13,
+    fontWeight: '500',
+    marginBottom: SPACING.sm,
   },
   input: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderRadius: 12,
-    padding: 12,
+    backgroundColor: COLORS.surfaceInput,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 13,
     color: COLORS.text,
+    fontSize: 15,
   },
   textArea: {
-    height: 100,
-    textAlignVertical: 'top',
+    minHeight: 110,
+    paddingTop: 13,
   },
-  roleContainer: {
-    flexDirection: 'row',
-    marginTop: 8,
-  },
-  roleButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: COLORS.textDim,
-    marginRight: 10,
-  },
-  roleButtonActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
-  },
-  roleButtonText: {
-    color: COLORS.textDim,
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  roleButtonTextActive: {
-    color: COLORS.white,
-  },
-  sendButton: {
-    backgroundColor: COLORS.primary,
-    padding: 16,
-    borderRadius: 16,
+  primaryBtn: {
+    backgroundColor: COLORS.ctaBg,
+    height: 48,
+    borderRadius: RADIUS.md,
+    justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 24,
+    marginTop: SPACING.xs,
   },
-  sendButtonText: {
-    color: COLORS.white,
-    fontWeight: 'bold',
-    fontSize: 16,
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
   },
-  approveButton: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  approveButtonText: {
-    color: COLORS.white,
-    fontSize: 12,
+  primaryBtnText: {
+    color: COLORS.ctaText,
+    fontSize: 15,
     fontWeight: '600',
   },
-  emptyContainer: {
-    flex: 1,
+  emptyState: {
+    paddingVertical: 48,
     alignItems: 'center',
-    justifyContent: 'center',
-    padding: 40,
-    marginTop: 60,
-  },
-  emptyIcon: {
-    fontSize: 64,
-    marginBottom: 20,
+    paddingHorizontal: SPACING.xl,
   },
   emptyTitle: {
     color: COLORS.text,
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 10,
+    fontSize: 15,
+    fontWeight: '600',
+    marginBottom: 4,
   },
   emptySubtitle: {
     color: COLORS.textDim,
-    fontSize: 14,
+    fontSize: 13,
     textAlign: 'center',
-    lineHeight: 20,
+    lineHeight: 19,
   },
 });
 

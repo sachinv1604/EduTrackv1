@@ -1,76 +1,58 @@
-/**
- * Admin Dashboard Screen
- * 
- * This is the "Command Center" for the entire system.
- * Admins have special powers:
- * 1. Staff Management: Can promote/demote drivers and coordinators.
- * 2. Fleet Assignment: Link physical buses/drivers/coordinators to routes.
- * 3. Approvals: The ultimate gatekeeper for new staff accounts.
- */
 import React, { useState, useEffect } from 'react';
-import { 
-  View, 
-  Text, 
-  TouchableOpacity, 
-  StyleSheet, 
-  SafeAreaView, 
-  ScrollView, 
-  ActivityIndicator, 
-  FlatList, 
-  Alert, 
-  TextInput 
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  Alert,
+  TextInput,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ProfileModal from '../components/ProfileModal';
-import { COLORS } from '../theme/colors';
+import PressableScale from '../components/PressableScale';
+import Icon from '../components/Icon';
+import { SkeletonList } from '../components/Skeleton';
+import { COLORS, FONTS, RADIUS, SPACING } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 import userService from '../services/userService';
-import busService from '../services/busService';
 import routeService from '../services/routeService';
 
 const AdminDashboard = () => {
+  const insets = useSafeAreaInsets();
   const { logout, user } = useAuth();
-  const [isProfileModalVisible, setIsProfileModalVisible] = useState(false);
-  const [activeTab, setActiveTab] = useState('dashboard'); // Current sub-view
-  const [loading, setLoading] = useState(false);
-  const [approving, setApproving] = useState(null); // Tracks which user is being processed
-  
-  // DATA COLLECTIONS
-  const [users, setUsers] = useState([]); // Database staff (Drivers/Coords)
-  const [pendingUsers, setPendingUsers] = useState([]); // Staff waiting for approval
-  const [routes, setRoutes] = useState([]); // All defined routes in the system
-  const [drivers, setDrivers] = useState([]); // Filtered list of drivers
-  const [coordinators, setCoordinators] = useState([]); // Filtered list of coordinators
 
-  // NEW ROUTE FORM STATE
+  const [isProfileModalVisible, setIsProfileModalVisible] = useState(false);
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [loading, setLoading] = useState(false);
+  const [approving, setApproving] = useState(null);
+
+  // Data Collections
+  const [users, setUsers] = useState([]);
+  const [pendingUsers, setPendingUsers] = useState([]);
+  const [routes, setRoutes] = useState([]);
+
+  // New Route Form State
   const [routeName, setRouteName] = useState('');
   const [routeReg, setRouteReg] = useState('');
   const [routeTime, setRouteTime] = useState('');
   const [showCreateForm, setShowCreateForm] = useState(false);
 
-  /**
-   * DATA FETCHING (Conditional)
-   * Instead of loading everything at once, we load data based on the Active Tab.
-   */
   const fetchData = async () => {
     setLoading(true);
     try {
       if (activeTab === 'users') {
-        // Load Staff for management
         const driverList = await userService.getUsersByRole('driver');
         const coordList = await userService.getUsersByRole('coordinator');
-        setUsers([...driverList, ...coordList]);
+        setUsers([...(driverList || []), ...(coordList || [])]);
       } else if (activeTab === 'approvals') {
-        // Load the approval queue
         const pending = await userService.getPendingApprovals();
-        setPendingUsers(pending);
+        setPendingUsers(pending || []);
       } else if (activeTab === 'buses') {
-        // Load Fleet/Route info for assignment
         const routeList = await routeService.getRoutes();
-        const driverList = await userService.getUsersByRole('driver');
-        const coordList = await userService.getUsersByRole('coordinator');
-        setRoutes(routeList);
-        setDrivers(driverList);
-        setCoordinators(coordList);
+        setRoutes(routeList || []);
+      } else if (activeTab === 'dashboard') {
+        const pending = await userService.getPendingApprovals().catch(() => []);
+        setPendingUsers(pending || []);
       }
     } catch (err) {
       Alert.alert('System Error', err.toString());
@@ -79,21 +61,10 @@ const AdminDashboard = () => {
     }
   };
 
-  /**
-   * REACTION TO TAB CHANGES
-   * Every time the user clicks a menu item, we refresh that specific data.
-   */
   useEffect(() => {
-    if (activeTab !== 'dashboard') {
-      fetchData();
-    }
+    fetchData();
   }, [activeTab]);
 
-
-  /**
-   * STAFF APPROVAL
-   * Officially activates a new staff account.
-   */
   const handleApprove = async (userId) => {
     setApproving(userId);
     try {
@@ -107,107 +78,161 @@ const AdminDashboard = () => {
     }
   };
 
-  /**
-   * CREATE NEW ROUTE
-   * Handlers the form submission to define a brand new route with 0 stops.
-   */
   const handleCreateRoute = async () => {
-    if (!routeName || !routeReg) {
-      Alert.alert('Missing Info', 'Please provide a name and registration number.');
+    if (!routeName.trim() || !routeReg.trim()) {
+      Alert.alert('Missing Info', 'Please provide a route name and bus registration number.');
       return;
     }
 
     setLoading(true);
     try {
       await routeService.createRoute({
-        name: routeName,
-        registrationNo: routeReg,
-        estimatedTime: parseInt(routeTime) || 60,
-        checkpoints: [] // Explicitly empty for "Setup Mode"
+        name: routeName.trim(),
+        registrationNo: routeReg.trim().toUpperCase(),
+        estimatedTime: parseInt(routeTime, 10) || 60,
+        checkpoints: [],
       });
-      Alert.alert('Success', 'New route created! A driver can now mark checkpoints.');
+      Alert.alert('Route Created', 'New route created. An assigned driver can now mark stops.');
       setRouteName('');
       setRouteReg('');
       setRouteTime('');
       setShowCreateForm(false);
-      fetchData(); // Refresh list
+      fetchData();
     } catch (err) {
-      Alert.alert('Err', err.toString());
+      Alert.alert('Error', err.toString());
     } finally {
       setLoading(false);
     }
   };
 
-  /**
-   * VIEW: TOP-LEVEL DASHBOARD
-   * Shows system health and the main navigation grid.
-   */
+  const bottomSpace = Math.max(insets.bottom, 16) + 24;
+
   const renderDashboard = () => (
-    <View style={styles.tabContent}>
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>System Health</Text>
-        <View style={styles.healthRow}>
-          <Text style={styles.healthLabel}>API Server:</Text>
-          <Text style={[styles.healthValue, { color: COLORS.secondary }]}>Operational</Text>
-        </View>
-        <View style={styles.healthRow}>
-          <Text style={styles.healthLabel}>Database:</Text>
-          <Text style={[styles.healthValue, { color: COLORS.secondary }]}>Connected</Text>
+    <ScrollView
+      contentContainerStyle={[styles.scrollBody, { paddingBottom: bottomSpace }]}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* System Health Strip */}
+      <View style={styles.healthSection}>
+        <Text style={styles.sectionLabel}>SYSTEM STATUS</Text>
+        <View style={styles.healthBox}>
+          <View style={styles.healthRow}>
+            <Text style={styles.healthKey}>API Server</Text>
+            <View style={styles.healthStatus}>
+              <View style={styles.greenDot} />
+              <Text style={styles.healthValue}>Operational</Text>
+            </View>
+          </View>
+          <View style={[styles.healthRow, { borderBottomWidth: 0 }]}>
+            <Text style={styles.healthKey}>Database</Text>
+            <View style={styles.healthStatus}>
+              <View style={styles.greenDot} />
+              <Text style={styles.healthValue}>Connected</Text>
+            </View>
+          </View>
         </View>
       </View>
 
-      <View style={styles.grid}>
-        <TouchableOpacity style={styles.menuItem} onPress={() => setActiveTab('users')}>
-          <Text style={styles.menuIcon}>👥</Text>
-          <Text style={styles.menuText}>Users</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.menuItem} onPress={() => setActiveTab('buses')}>
-          <Text style={styles.menuIcon}>🗺️</Text>
-          <Text style={styles.menuText}>Fleet</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.menuItem} onPress={() => setActiveTab('approvals')}>
-          <Text style={styles.menuIcon}>🔔</Text>
-          <Text style={styles.menuText}>Approvals</Text>
-          {pendingUsers.length > 0 && (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{pendingUsers.length}</Text>
+      {/* Modules */}
+      <View>
+        <Text style={styles.sectionLabel}>MANAGEMENT</Text>
+        <View style={styles.moduleList}>
+          <PressableScale style={styles.moduleRow} onPress={() => setActiveTab('users')}>
+            <View style={styles.moduleIconBox}>
+              <Icon name="user" size={16} color={COLORS.text} />
             </View>
-          )}
-        </TouchableOpacity>
+            <View style={styles.moduleTextCol}>
+              <Text style={styles.moduleTitle}>Users</Text>
+              <Text style={styles.moduleSub}>Drivers and route coordinators</Text>
+            </View>
+            <Icon name="chevronRight" size={15} color={COLORS.textDim} />
+          </PressableScale>
+
+          <PressableScale style={styles.moduleRow} onPress={() => setActiveTab('buses')}>
+            <View style={styles.moduleIconBox}>
+              <Icon name="bus" size={16} color={COLORS.text} />
+            </View>
+            <View style={styles.moduleTextCol}>
+              <Text style={styles.moduleTitle}>Fleets & Routes</Text>
+              <Text style={styles.moduleSub}>Create routes and review assignments</Text>
+            </View>
+            <Icon name="chevronRight" size={15} color={COLORS.textDim} />
+          </PressableScale>
+
+          <PressableScale
+            style={[styles.moduleRow, { borderBottomWidth: 0 }]}
+            onPress={() => setActiveTab('approvals')}
+          >
+            <View style={styles.moduleIconBox}>
+              <Icon name="check" size={16} color={COLORS.text} />
+            </View>
+            <View style={styles.moduleTextCol}>
+              <Text style={styles.moduleTitle}>Approvals</Text>
+              <Text style={styles.moduleSub}>Pending driver and coordinator requests</Text>
+            </View>
+            {pendingUsers.length > 0 ? (
+              <View style={styles.pendingPill}>
+                <Text style={styles.pendingPillText}>{pendingUsers.length}</Text>
+              </View>
+            ) : (
+              <Icon name="chevronRight" size={15} color={COLORS.textDim} />
+            )}
+          </PressableScale>
+        </View>
       </View>
-    </View>
+    </ScrollView>
   );
 
-  /**
-   * VIEW: APPROVAL QUEUE
-   */
   const renderApprovals = () => (
-    <View style={styles.tabContent}>
-      <TouchableOpacity style={styles.backButton} onPress={() => setActiveTab('dashboard')}>
-        <Text style={styles.backButtonText}>← Back</Text>
-      </TouchableOpacity>
-      <Text style={styles.sectionTitle}>Pending Staff</Text>
-      {loading ? <ActivityIndicator color={COLORS.primary} /> : (
-        <ScrollView>
+    <View style={styles.flexOne}>
+      <View style={styles.subHeader}>
+        <PressableScale
+          style={styles.backBtn}
+          onPress={() => setActiveTab('dashboard')}
+          hitSlop={8}
+        >
+          <Icon name="arrowLeft" size={15} color={COLORS.textMuted} />
+          <Text style={styles.backBtnText}>Overview</Text>
+        </PressableScale>
+        <Text style={styles.subTitle}>Pending Staff</Text>
+      </View>
+
+      {loading ? (
+        <View style={styles.listPad}>
+          <SkeletonList rows={4} />
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[styles.scrollBody, { paddingBottom: bottomSpace, paddingTop: SPACING.sm }]}
+          showsVerticalScrollIndicator={false}
+        >
           {pendingUsers.length === 0 ? (
-            <Text style={styles.emptyText}>Queue is empty.</Text>
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyTitle}>Queue is empty</Text>
+              <Text style={styles.emptySubtitle}>
+                No pending staff registrations awaiting approval.
+              </Text>
+            </View>
           ) : (
-            pendingUsers.map(user => (
-              <View key={user._id} style={styles.listItem}>
-                <View style={{ flex: 1 }}>
-                  <View style={styles.roleBadge}>
-                    <Text style={styles.roleBadgeText}>{user.role}</Text>
+            pendingUsers.map((u) => (
+              <View key={u._id} style={styles.itemRow}>
+                <View style={{ flex: 1, marginRight: SPACING.md }}>
+                  <View style={styles.roleTagSmall}>
+                    <Text style={styles.roleTagSmallText}>{u.role}</Text>
                   </View>
-                  <Text style={styles.itemName}>{user.name}</Text>
-                  <Text style={styles.itemMeta}>{user.phone}</Text>
+                  <Text style={styles.itemName}>{u.name}</Text>
+                  <Text style={styles.itemMeta}>{u.phone || u.email}</Text>
                 </View>
-                <TouchableOpacity 
-                   style={styles.approveBtn} 
-                   onPress={() => handleApprove(user._id)}
-                   disabled={approving === user._id}
+
+                <PressableScale
+                  style={styles.approveBtn}
+                  onPress={() => handleApprove(u._id)}
+                  disabled={approving === u._id}
                 >
-                  {approving === user._id ? <ActivityIndicator color={COLORS.white} /> : <Text style={styles.approveBtnText}>Approve</Text>}
-                </TouchableOpacity>
+                  <Text style={styles.approveBtnText}>
+                    {approving === u._id ? 'Approving...' : 'Approve'}
+                  </Text>
+                </PressableScale>
               </View>
             ))
           )}
@@ -216,158 +241,254 @@ const AdminDashboard = () => {
     </View>
   );
 
-  /**
-   * VIEW: STAFF LIST
-   */
   const renderUsers = () => (
-    <View style={styles.tabContent}>
-      <TouchableOpacity style={styles.backButton} onPress={() => setActiveTab('dashboard')}>
-        <Text style={styles.backButtonText}>← Back</Text>
-      </TouchableOpacity>
-      <Text style={styles.sectionTitle}>User Management</Text>
-      {loading ? <ActivityIndicator color={COLORS.primary} /> : (
-        <ScrollView>
-          {users.map(user => (
-            <View key={user._id} style={styles.listItem}>
-              <View>
-                <Text style={styles.itemName}>{user.name}</Text>
-                <Text style={styles.itemMeta}>{user.role} • {user.email}</Text>
-              </View>
+    <View style={styles.flexOne}>
+      <View style={styles.subHeader}>
+        <PressableScale
+          style={styles.backBtn}
+          onPress={() => setActiveTab('dashboard')}
+          hitSlop={8}
+        >
+          <Icon name="arrowLeft" size={15} color={COLORS.textMuted} />
+          <Text style={styles.backBtnText}>Overview</Text>
+        </PressableScale>
+        <Text style={styles.subTitle}>User Management</Text>
+      </View>
+
+      {loading ? (
+        <View style={styles.listPad}>
+          <SkeletonList rows={5} />
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[styles.scrollBody, { paddingBottom: bottomSpace, paddingTop: SPACING.sm }]}
+          showsVerticalScrollIndicator={false}
+        >
+          {users.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyTitle}>No staff registered</Text>
+              <Text style={styles.emptySubtitle}>
+                Approved drivers and coordinators will be listed here.
+              </Text>
             </View>
-          ))}
+          ) : (
+            users.map((u) => (
+              <View key={u._id} style={styles.itemRow}>
+                <View style={styles.smallAvatar}>
+                  <Text style={styles.smallAvatarText}>
+                    {u.name ? u.name[0].toUpperCase() : 'U'}
+                  </Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.nameWithTag}>
+                    <Text style={styles.itemName} numberOfLines={1}>{u.name}</Text>
+                    <View style={styles.roleTagSmall}>
+                      <Text style={styles.roleTagSmallText}>{u.role}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.itemMeta} numberOfLines={1}>
+                    {u.email || u.phone}
+                  </Text>
+                </View>
+              </View>
+            ))
+          )}
         </ScrollView>
       )}
     </View>
   );
 
-  /**
-   * VIEW: FLEET & ROUTE MANAGEMENT
-   */
   const renderBuses = () => (
-    <View style={styles.tabContent}>
-      <TouchableOpacity style={styles.backButton} onPress={() => setActiveTab('dashboard')}>
-        <Text style={styles.backButtonText}>← Back</Text>
-      </TouchableOpacity>
-      <Text style={styles.sectionTitle}>Fleets & Routes</Text>
-      
-      {/* CREATE ROUTE BUTTON / FORM */}
-      {!showCreateForm ? (
-        <TouchableOpacity style={styles.createBtn} onPress={() => setShowCreateForm(true)}>
-          <Text style={styles.createBtnText}>+ Create New Route</Text>
-        </TouchableOpacity>
-      ) : (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Define New Route</Text>
-          <TextInput 
-            style={styles.input} 
-            placeholder="Route Name (e.g. Mundgod - Varur)" 
-            placeholderTextColor={COLORS.textDim}
-            value={routeName}
-            onChangeText={setRouteName}
-          />
-          <TextInput 
-            style={[styles.input, { marginTop: 10 }]} 
-            placeholder="Bus Registration (e.g. KA-25-F-001)" 
-            placeholderTextColor={COLORS.textDim}
-            value={routeReg}
-            onChangeText={setRouteReg}
-          />
-          <TextInput 
-            style={[styles.input, { marginTop: 10 }]} 
-            placeholder="Est. Time (Minutes)" 
-            placeholderTextColor={COLORS.textDim}
-            value={routeTime}
-            onChangeText={setRouteTime}
-            keyboardType="numeric"
-          />
-          <View style={styles.formActions}>
-            <TouchableOpacity style={styles.saveBtn} onPress={handleCreateRoute}>
-              <Text style={styles.saveBtnText}>Save Route</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowCreateForm(false)}>
-              <Text style={styles.cancelBtnText}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
+    <View style={styles.flexOne}>
+      <View style={styles.subHeader}>
+        <PressableScale
+          style={styles.backBtn}
+          onPress={() => setActiveTab('dashboard')}
+          hitSlop={8}
+        >
+          <Icon name="arrowLeft" size={15} color={COLORS.textMuted} />
+          <Text style={styles.backBtnText}>Overview</Text>
+        </PressableScale>
+        <View style={styles.rowBetween}>
+          <Text style={styles.subTitle}>Fleets & Routes</Text>
+          {!showCreateForm && (
+            <PressableScale
+              style={styles.newRouteBtn}
+              onPress={() => setShowCreateForm(true)}
+            >
+              <Icon name="plus" size={13} color={COLORS.ctaText} />
+              <Text style={styles.newRouteBtnText}>New Route</Text>
+            </PressableScale>
+          )}
         </View>
-      )}
+      </View>
 
-      {loading ? <ActivityIndicator color={COLORS.primary} /> : (
-        <ScrollView>
-          {routes.map(route => (
-            <View key={route._id} style={styles.busCard}>
-              <Text style={styles.busReg}>{route.registrationNo || 'NO REGISTRATION'}</Text>
-              <Text style={styles.busRoute}>Route: {route.name}</Text>
-              
-              <View style={styles.assignmentRow}>
-                <Text style={styles.assignLabel}>Driver:</Text>
-                <Text style={styles.assignValue}>{route.driverId?.name || 'Unassigned'}</Text>
-              </View>
-              
-              <View style={styles.assignmentRow}>
-                <Text style={styles.assignLabel}>Coordinator:</Text>
-                <Text style={styles.assignValue}>{route.coordinatorId?.name || 'Unassigned'}</Text>
-              </View>
-
-              <TouchableOpacity style={styles.assignButton} onPress={() => Alert.alert('Notice', 'Staff assignments are managed in User Management.')}>
-                <Text style={styles.assignButtonText}>Manage Stakeholders</Text>
-              </TouchableOpacity>
+      <ScrollView
+        contentContainerStyle={[styles.scrollBody, { paddingBottom: bottomSpace, paddingTop: SPACING.md }]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
+        {showCreateForm && (
+          <View style={styles.createFormBox}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.formTitle}>Define New Route</Text>
+              <PressableScale onPress={() => setShowCreateForm(false)} hitSlop={8}>
+                <Icon name="close" size={14} color={COLORS.textMuted} />
+              </PressableScale>
             </View>
-          ))}
-        </ScrollView>
-      )}
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.inputLabel}>Route name</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Mundgod - Varur"
+                placeholderTextColor={COLORS.textSubtle}
+                value={routeName}
+                onChangeText={setRouteName}
+              />
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.inputLabel}>Bus registration</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. KA-25-F-001"
+                placeholderTextColor={COLORS.textSubtle}
+                value={routeReg}
+                onChangeText={setRouteReg}
+                autoCapitalize="characters"
+              />
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.inputLabel}>Estimated duration (minutes)</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="60"
+                placeholderTextColor={COLORS.textSubtle}
+                value={routeTime}
+                onChangeText={setRouteTime}
+                keyboardType="numeric"
+              />
+            </View>
+
+            <View style={styles.formActions}>
+              <PressableScale
+                style={styles.saveRouteBtn}
+                onPress={handleCreateRoute}
+                disabled={loading}
+              >
+                <Text style={styles.saveRouteBtnText}>
+                  {loading ? 'Saving...' : 'Save Route'}
+                </Text>
+              </PressableScale>
+              <PressableScale
+                style={styles.cancelFormBtn}
+                onPress={() => setShowCreateForm(false)}
+              >
+                <Text style={styles.cancelFormBtnText}>Cancel</Text>
+              </PressableScale>
+            </View>
+          </View>
+        )}
+
+        {loading && routes.length === 0 ? (
+          <SkeletonList rows={3} />
+        ) : routes.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>No routes defined yet</Text>
+            <Text style={styles.emptySubtitle}>
+              Tap New Route above to initialize your first campus route.
+            </Text>
+          </View>
+        ) : (
+          routes.map((r) => (
+            <View key={r._id} style={styles.routeBlock}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.routeNameText}>{r.name}</Text>
+                <Text style={styles.regPlate}>{r.registrationNo || 'NO REG'}</Text>
+              </View>
+
+              <View style={styles.assignRows}>
+                <View style={styles.assignLine}>
+                  <Text style={styles.assignKey}>Driver</Text>
+                  <Text style={styles.assignVal}>
+                    {r.driverId?.name || 'Unassigned'}
+                  </Text>
+                </View>
+                <View style={styles.assignLine}>
+                  <Text style={styles.assignKey}>Coordinator</Text>
+                  <Text style={styles.assignVal}>
+                    {r.coordinatorId?.name || 'Unassigned'}
+                  </Text>
+                </View>
+              </View>
+
+              <PressableScale
+                style={styles.manageLink}
+                onPress={() =>
+                  Alert.alert('Notice', 'Staff assignments are managed in User Management.')
+                }
+              >
+                <Text style={styles.manageLinkText}>Manage Stakeholders</Text>
+                <Icon name="chevronRight" size={13} color={COLORS.textDim} />
+              </PressableScale>
+            </View>
+          ))
+        )}
+      </ScrollView>
     </View>
   );
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* GLOBAL ADMIN HEADER */}
-      <View style={styles.header}>
+    <View style={styles.container}>
+      {/* GLOBAL SAFE-AREA ADMIN HEADER */}
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 6 }]}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity
-            style={styles.profileAvatarBtn}
+          <PressableScale
+            style={styles.avatarBtn}
             onPress={() => setIsProfileModalVisible(true)}
-            activeOpacity={0.8}
+            hitSlop={6}
           >
-            <Text style={styles.profileAvatarText}>
+            <Text style={styles.avatarInitial}>
               {user?.name ? user.name.charAt(0).toUpperCase() : 'A'}
             </Text>
-            <View style={styles.profileOnlineDot} />
-          </TouchableOpacity>
+            <View style={styles.onlineDot} />
+          </PressableScale>
 
-          <View style={styles.headerTextGroup}>
-            <Text style={styles.welcome}>{user?.name || 'System Admin'}</Text>
-            <View style={styles.designationRow}>
-              <View style={styles.roleBadge}>
-                <Text style={styles.roleBadgeText}>ADMIN</Text>
-              </View>
-              <Text style={styles.title}>Refleeto Console</Text>
+          <View style={styles.headerMeta}>
+            <View style={styles.adminTitleRow}>
+              <Text style={styles.adminRoleBadge}>ADMIN</Text>
+              <Text style={styles.dotSep}>·</Text>
+              <Text style={styles.consoleTitle}>Refleeto Console</Text>
             </View>
+            <Text style={styles.userSub} numberOfLines={1}>
+              {user?.name || 'System Admin'}
+            </Text>
           </View>
         </View>
 
-        <TouchableOpacity 
-          style={styles.profileIconBadge}
+        <PressableScale
+          style={styles.profileTrigger}
           onPress={() => setIsProfileModalVisible(true)}
-          activeOpacity={0.7}
+          hitSlop={6}
         >
-          <Text style={styles.profileIconText}>👤</Text>
-        </TouchableOpacity>
+          <Icon name="user" size={16} color={COLORS.textMuted} />
+        </PressableScale>
       </View>
 
-      {/* RENDER ACTIVE SUB-SCREEN */}
       {activeTab === 'dashboard' && renderDashboard()}
       {activeTab === 'users' && renderUsers()}
       {activeTab === 'buses' && renderBuses()}
       {activeTab === 'approvals' && renderApprovals()}
 
-      {/* PROFILE MODAL */}
       <ProfileModal
         visible={isProfileModalVisible}
         onClose={() => setIsProfileModalVisible(false)}
         user={user}
         onLogout={logout}
       />
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -376,336 +497,450 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
+  flexOne: {
+    flex: 1,
+  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    backgroundColor: COLORS.surface,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.md,
+    backgroundColor: COLORS.background,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomColor: COLORS.border,
   },
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    marginRight: 10,
+    marginRight: SPACING.md,
   },
-  profileAvatarBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-    position: 'relative',
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  profileAvatarText: {
-    color: COLORS.white,
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  profileOnlineDot: {
-    position: 'absolute',
-    bottom: 1,
-    right: 1,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#10B981',
-    borderWidth: 2,
-    borderColor: COLORS.surface,
-  },
-  headerTextGroup: {
-    flex: 1,
-  },
-  designationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 2,
-  },
-  roleBadge: {
-    backgroundColor: 'rgba(99, 102, 241, 0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-    marginRight: 8,
-  },
-  roleBadgeText: {
-    color: COLORS.primary,
-    fontSize: 10,
-    fontWeight: 'bold',
-    letterSpacing: 0.5,
-  },
-  profileIconBadge: {
+  avatarBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    marginRight: SPACING.md,
+    position: 'relative',
   },
-  profileIconText: {
-    fontSize: 16,
-  },
-  welcome: {
-    color: COLORS.textDim,
-    fontSize: 12,
-  },
-  title: {
+  avatarInitial: {
     color: COLORS.text,
-    fontSize: 18,
-    fontWeight: 'bold',
+    fontSize: 15,
+    fontWeight: '700',
   },
-  logoutButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: 'rgba(231, 76, 60, 0.1)',
+  onlineDot: {
+    position: 'absolute',
+    bottom: -1,
+    right: -1,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: COLORS.secondary,
+    borderWidth: 2,
+    borderColor: COLORS.background,
   },
-  logoutText: {
-    color: COLORS.error,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  tabContent: {
+  headerMeta: {
     flex: 1,
-    padding: 20,
   },
-  card: {
-    backgroundColor: COLORS.surface,
-    padding: 20,
-    borderRadius: 20,
-    marginBottom: 20,
+  adminTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  cardTitle: {
+  adminRoleBadge: {
     color: COLORS.primary,
-    fontWeight: 'bold',
-    marginBottom: 10,
-    letterSpacing: 1,
+    fontSize: 10,
+    fontFamily: FONTS.mono,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+  },
+  dotSep: {
+    color: COLORS.textDim,
+    marginHorizontal: 6,
+  },
+  consoleTitle: {
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  userSub: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    marginTop: 1,
+  },
+  profileTrigger: {
+    width: 34,
+    height: 34,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  scrollBody: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.xl,
+  },
+  listPad: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.md,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sectionLabel: {
+    color: COLORS.textDim,
+    fontSize: 11,
+    fontFamily: FONTS.mono,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    marginBottom: SPACING.md,
+  },
+  healthSection: {
+    marginBottom: SPACING.xxl,
+  },
+  healthBox: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: SPACING.lg,
   },
   healthRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 5,
+    alignItems: 'center',
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderSubtle,
   },
-  healthLabel: {
-    color: COLORS.textDim,
+  healthKey: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  healthStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  greenDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.secondary,
   },
   healthValue: {
-    fontWeight: 'bold',
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 15,
-  },
-  menuItem: {
-    width: '47.5%',
-    backgroundColor: COLORS.surface,
-    padding: 20,
-    borderRadius: 20,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
-  },
-  menuIcon: {
-    fontSize: 32,
-    marginBottom: 10,
-  },
-  menuText: {
     color: COLORS.text,
+    fontSize: 13,
+    fontFamily: FONTS.mono,
     fontWeight: '600',
   },
-  backButton: {
-    marginBottom: 15,
+  moduleList: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    overflow: 'hidden',
   },
-  backButtonText: {
-    color: COLORS.primary,
+  moduleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderSubtle,
+  },
+  moduleIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: SPACING.md,
+  },
+  moduleTextCol: {
+    flex: 1,
+    marginRight: SPACING.sm,
+  },
+  moduleTitle: {
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  moduleSub: {
+    color: COLORS.textDim,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  pendingPill: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: COLORS.accent,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+  },
+  pendingPillText: {
+    color: COLORS.black,
+    fontSize: 11,
+    fontFamily: FONTS.mono,
+    fontWeight: '800',
+  },
+  subHeader: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.md,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    paddingVertical: 4,
+    marginBottom: 4,
+  },
+  backBtnText: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  subTitle: {
+    color: COLORS.text,
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+  },
+  itemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: SPACING.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  smallAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: SPACING.md,
+  },
+  smallAvatarText: {
+    color: COLORS.text,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  nameWithTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  itemName: {
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  itemMeta: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  roleTagSmall: {
+    alignSelf: 'flex-start',
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: RADIUS.xs,
+    marginBottom: 2,
+  },
+  roleTagSmallText: {
+    color: COLORS.textMuted,
+    fontSize: 10,
+    fontFamily: FONTS.mono,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+  approveBtn: {
+    backgroundColor: COLORS.ctaBg,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 9,
+    borderRadius: RADIUS.sm,
+  },
+  approveBtnText: {
+    color: COLORS.ctaText,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  newRouteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.ctaBg,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: RADIUS.sm,
+  },
+  newRouteBtnText: {
+    color: COLORS.ctaText,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  createFormBox: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    padding: SPACING.lg,
+    marginBottom: SPACING.xl,
+  },
+  formTitle: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: SPACING.md,
+  },
+  fieldGroup: {
+    marginBottom: SPACING.md,
+  },
+  inputLabel: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    fontWeight: '500',
+    marginBottom: 6,
+  },
+  input: {
+    backgroundColor: COLORS.surfaceInput,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 12,
+    color: COLORS.text,
     fontSize: 14,
   },
-  sectionTitle: {
-    color: COLORS.text,
-    fontSize: 22,
-    fontWeight: 'bold',
-    marginBottom: 20,
+  formActions: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    marginTop: SPACING.sm,
   },
-  listItem: {
+  saveRouteBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.ctaBg,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  saveRouteBtnText: {
+    color: COLORS.ctaText,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  cancelFormBtn: {
+    flex: 1,
+    height: 42,
+    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cancelFormBtnText: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  routeBlock: {
+    paddingVertical: SPACING.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  routeNameText: {
+    flex: 1,
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: '600',
+    marginRight: SPACING.sm,
+  },
+  regPlate: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    fontFamily: FONTS.mono,
+    fontWeight: '700',
     backgroundColor: COLORS.surface,
-    padding: 15,
-    borderRadius: 12,
-    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.xs,
+  },
+  assignRows: {
+    marginTop: SPACING.md,
+    gap: 6,
+  },
+  assignLine: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  itemName: {
-    color: COLORS.text,
-    fontWeight: 'bold',
-    fontSize: 16,
-  },
-  itemMeta: {
+  assignKey: {
     color: COLORS.textDim,
-    fontSize: 12,
+    fontSize: 13,
   },
-  actionBtn: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6,
+  assignVal: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    fontWeight: '500',
   },
-  actionBtnText: {
-    color: COLORS.secondary,
+  manageLink: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: SPACING.md,
+    paddingTop: SPACING.sm,
+  },
+  manageLinkText: {
+    color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: '600',
   },
-  busCard: {
-    backgroundColor: COLORS.surface,
-    padding: 20,
-    borderRadius: 15,
-    marginBottom: 15,
+  emptyState: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    paddingHorizontal: SPACING.xl,
   },
-  busReg: {
-    color: COLORS.primary,
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginBottom: 5,
-  },
-  busRoute: {
-    color: COLORS.textDim,
-    fontSize: 14,
-    marginBottom: 15,
-  },
-  assignmentRow: {
-    flexDirection: 'row',
-    marginBottom: 8,
-  },
-  assignLabel: {
-    color: COLORS.textDim,
-    width: 90,
-    fontSize: 12,
-  },
-  assignValue: {
+  emptyTitle: {
     color: COLORS.text,
-    fontWeight: '500',
-    fontSize: 12,
-  },
-  assignButton: {
-    marginTop: 15,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    padding: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  assignButtonText: {
-    color: COLORS.textDim,
-    fontSize: 12,
-  },
-  badge: {
-    position: 'absolute',
-    top: 10,
-    right: 15,
-    backgroundColor: COLORS.error,
-    borderRadius: 10,
-    minWidth: 20,
-    height: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  badgeText: {
-    color: COLORS.white,
-    fontSize: 10,
-    fontWeight: 'bold',
-  },
-  emptyText: {
-    color: COLORS.textDim,
-    textAlign: 'center',
-    marginTop: 40,
-  },
-  roleBadge: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
+    fontSize: 15,
+    fontWeight: '600',
     marginBottom: 4,
   },
-  roleBadgeText: {
-    color: COLORS.secondary,
-    fontSize: 10,
-    fontWeight: 'bold',
-    textTransform: 'uppercase',
-  },
-  approveBtn: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 15,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  approveBtnText: {
-    color: COLORS.white,
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  input: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderRadius: 12,
-    padding: 15,
-    color: COLORS.text,
-    fontSize: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  formActions: {
-    flexDirection: 'row',
-    marginTop: 20,
-    gap: 10,
-  },
-  saveBtn: {
-    flex: 1,
-    backgroundColor: COLORS.secondary,
-    padding: 15,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  saveBtnText: {
-    color: COLORS.white,
-    fontWeight: 'bold',
-  },
-  cancelBtn: {
-    flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    padding: 15,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  cancelBtnText: {
+  emptySubtitle: {
     color: COLORS.textDim,
-  },
-  createBtn: {
-    backgroundColor: 'rgba(52, 211, 153, 0.1)',
-    padding: 20,
-    borderRadius: 20,
-    alignItems: 'center',
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: COLORS.secondary,
-    borderStyle: 'dashed',
-  },
-  createBtnText: {
-    color: COLORS.secondary,
-    fontWeight: 'bold',
-    fontSize: 16,
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 19,
   },
 });
 

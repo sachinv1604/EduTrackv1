@@ -3,17 +3,18 @@ import {
   View,
   Text,
   Modal,
-  TouchableOpacity,
   StyleSheet,
   ScrollView,
   Alert,
-  Dimensions
 } from 'react-native';
-import { COLORS } from '../theme/colors';
-
-const { width } = Dimensions.get('window');
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { COLORS, FONTS, RADIUS, SPACING } from '../theme/colors';
+import PressableScale from './PressableScale';
+import Icon from './Icon';
 
 const ProfileModal = ({ visible, onClose, user, routeName, onLogout }) => {
+  const insets = useSafeAreaInsets();
+
   if (!user) return null;
 
   const handleSignOutPress = () => {
@@ -30,8 +31,8 @@ const ProfileModal = ({ visible, onClose, user, routeName, onLogout }) => {
             if (onLogout) {
               await onLogout();
             }
-          }
-        }
+          },
+        },
       ]
     );
   };
@@ -51,27 +52,29 @@ const ProfileModal = ({ visible, onClose, user, routeName, onLogout }) => {
     }
   };
 
-  const getRoleBadgeColor = (role) => {
+  const getRoleAccent = (role) => {
     switch (role) {
       case 'driver':
-        return COLORS.secondary;
+        return { color: COLORS.secondary, bg: COLORS.secondaryMuted, border: COLORS.secondaryBorder };
       case 'coordinator':
-        return COLORS.accent;
+        return { color: COLORS.accent, bg: COLORS.accentMuted, border: COLORS.accentBorder };
       case 'admin':
-        return COLORS.error;
+        return { color: COLORS.primary, bg: COLORS.primaryMuted, border: COLORS.primaryBorder };
       default:
-        return COLORS.primary;
+        return { color: COLORS.secondary, bg: COLORS.secondaryMuted, border: COLORS.secondaryBorder };
     }
   };
 
   const initials = user?.name
     ? user.name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .slice(0, 2)
-      .toUpperCase()
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
     : 'U';
+
+  const roleAccent = getRoleAccent(user?.role);
 
   return (
     <Modal
@@ -80,76 +83,84 @@ const ProfileModal = ({ visible, onClose, user, routeName, onLogout }) => {
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.modalOverlay}>
-        <View style={styles.modalCard}>
+      <View
+        style={[
+          styles.overlay,
+          {
+            paddingTop: Math.max(insets?.top || 0, 20),
+            paddingBottom: Math.max(insets?.bottom || 0, 20),
+          },
+        ]}
+      >
+        <View style={styles.sheet}>
           {/* Header */}
           <View style={styles.headerRow}>
-            <Text style={styles.modalTitle}>User Profile</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <Text style={styles.closeIcon}>✕</Text>
-            </TouchableOpacity>
+            <Text style={styles.headerTitle}>Account Profile</Text>
+            <PressableScale onPress={onClose} style={styles.closeBtn} hitSlop={8}>
+              <Icon name="close" size={14} color={COLORS.textMuted} />
+            </PressableScale>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-            {/* Avatar & Main Info */}
-            <View style={styles.avatarSection}>
-              <View style={[styles.avatarCircle, { borderColor: getRoleBadgeColor(user?.role) }]}>
-                <Text style={styles.avatarInitials}>{initials}</Text>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollBody}>
+            {/* Identity Row */}
+            <View style={styles.identitySection}>
+              <View style={[styles.avatar, { borderColor: roleAccent.border }]}>
+                <Text style={styles.avatarText}>{initials}</Text>
               </View>
-              <Text style={styles.userName}>{user?.name}</Text>
-              <View style={[styles.roleBadge, { backgroundColor: `${getRoleBadgeColor(user?.role)}22` }]}>
-                <Text style={[styles.roleText, { color: getRoleBadgeColor(user?.role) }]}>
-                  {getRoleLabel(user?.role)}
-                </Text>
-              </View>
-            </View>
-
-            {/* Profile Fields */}
-            <View style={styles.detailsCard}>
-              <View style={styles.fieldRow}>
-                <Text style={styles.fieldLabel}>Email Address</Text>
-                <Text style={styles.fieldValue}>{user?.email || 'N/A'}</Text>
-              </View>
-
-              <View style={styles.divider} />
-
-              <View style={styles.fieldRow}>
-                <Text style={styles.fieldLabel}>Phone Number</Text>
-                <Text style={styles.fieldValue}>{user?.phone || 'N/A'}</Text>
-              </View>
-
-              <View style={styles.divider} />
-
-              <View style={styles.fieldRow}>
-                <Text style={styles.fieldLabel}>Assigned Route</Text>
-                <Text style={styles.fieldValueHighlight}>
-                  {routeName || user?.assignedRoute?.name || 'Assigned to institution route'}
-                </Text>
-              </View>
-
-              <View style={styles.divider} />
-
-              <View style={styles.fieldRow}>
-                <Text style={styles.fieldLabel}>Approval Status</Text>
-                <View style={styles.statusBadge}>
-                  <Text style={styles.statusText}>✅ Approved & Verified</Text>
+              <View style={styles.identityText}>
+                <Text style={styles.userName} numberOfLines={1}>{user?.name}</Text>
+                <View
+                  style={[
+                    styles.rolePill,
+                    { backgroundColor: roleAccent.bg, borderColor: roleAccent.border },
+                  ]}
+                >
+                  <Text style={[styles.rolePillText, { color: roleAccent.color }]}>
+                    {getRoleLabel(user?.role)}
+                  </Text>
                 </View>
               </View>
             </View>
 
-            {/* Sign Out Button */}
-            <TouchableOpacity
-              style={styles.signOutButton}
-              onPress={handleSignOutPress}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.signOutIcon}>🚪</Text>
-              <Text style={styles.signOutButtonText}>Sign Out of Refleeto</Text>
-            </TouchableOpacity>
+            {/* Hairline Detail Rows */}
+            <View style={styles.fieldList}>
+              <View style={styles.fieldRow}>
+                <Text style={styles.fieldLabel}>Email</Text>
+                <Text style={styles.fieldValue} numberOfLines={1}>
+                  {user?.email || 'Not provided'}
+                </Text>
+              </View>
 
-            <Text style={styles.footerNotice}>
-              Refleeto v1.0 • Connected to Live Shuttle Dispatch
-            </Text>
+              <View style={styles.fieldRow}>
+                <Text style={styles.fieldLabel}>Phone</Text>
+                <Text style={[styles.fieldValue, styles.monoText]}>
+                  {user?.phone || 'Not provided'}
+                </Text>
+              </View>
+
+              <View style={styles.fieldRow}>
+                <Text style={styles.fieldLabel}>Route</Text>
+                <Text style={styles.fieldValueHighlight} numberOfLines={1}>
+                  {routeName || user?.assignedRoute?.name || 'Institution Route'}
+                </Text>
+              </View>
+
+              <View style={[styles.fieldRow, { borderBottomWidth: 0 }]}>
+                <Text style={styles.fieldLabel}>Status</Text>
+                <View style={styles.verifiedTag}>
+                  <Icon name="check" size={11} color={COLORS.secondary} />
+                  <Text style={styles.verifiedTagText}>Approved & Verified</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Sign Out */}
+            <PressableScale style={styles.signOutBtn} onPress={handleSignOutPress}>
+              <Icon name="logout" size={15} color={COLORS.error} />
+              <Text style={styles.signOutText}>Sign Out of Refleeto</Text>
+            </PressableScale>
+
+            <Text style={styles.footerText}>Refleeto v1.0 · Live Transit Platform</Text>
           </ScrollView>
         </View>
       </View>
@@ -158,159 +169,169 @@ const ProfileModal = ({ visible, onClose, user, routeName, onLogout }) => {
 };
 
 const styles = StyleSheet.create({
-  modalOverlay: {
+  overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    backgroundColor: 'rgba(0, 0, 0, 0.78)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    paddingHorizontal: SPACING.xl,
   },
-  modalCard: {
+  sheet: {
     width: '100%',
     maxWidth: 400,
-    maxHeight: '85%',
+    maxHeight: '88%',
     backgroundColor: COLORS.surface,
-    borderRadius: 24,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    overflow: 'hidden',
-    padding: 20,
+    borderColor: COLORS.borderStrong,
+    padding: SPACING.xl,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 15,
+    paddingBottom: SPACING.md,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
   },
-  modalTitle: {
+  headerTitle: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  closeBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  scrollBody: {
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.xs,
+  },
+  identitySection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: SPACING.xl,
+  },
+  avatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1.5,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: SPACING.md,
+  },
+  avatarText: {
     color: COLORS.text,
     fontSize: 18,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
-  closeButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  closeIcon: {
-    color: COLORS.textDim,
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  scrollContent: {
-    paddingBottom: 10,
-  },
-  avatarSection: {
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  avatarCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    marginBottom: 10,
-  },
-  avatarInitials: {
-    color: COLORS.text,
-    fontSize: 24,
-    fontWeight: 'bold',
+  identityText: {
+    flex: 1,
   },
   userName: {
     color: COLORS.text,
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 6,
-    textAlign: 'center',
-  },
-  roleBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 20,
-  },
-  roleText: {
-    fontSize: 12,
+    fontSize: 18,
     fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: -0.3,
+    marginBottom: 6,
   },
-  detailsCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 20,
+  rolePill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADIUS.xs,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  rolePillText: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+  },
+  fieldList: {
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: SPACING.xl,
   },
   fieldRow: {
-    marginVertical: 4,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: SPACING.md,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderSubtle,
+    gap: SPACING.md,
   },
   fieldLabel: {
     color: COLORS.textDim,
-    fontSize: 12,
-    marginBottom: 3,
-    fontWeight: '600',
-  },
-  fieldValue: {
-    color: COLORS.text,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '500',
   },
+  fieldValue: {
+    flex: 1,
+    textAlign: 'right',
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  monoText: {
+    fontFamily: FONTS.mono,
+    fontSize: 12,
+  },
   fieldValueHighlight: {
-    color: COLORS.primary,
-    fontSize: 14,
-    fontWeight: '700',
+    flex: 1,
+    textAlign: 'right',
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: '600',
   },
-  divider: {
-    height: 1,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    marginVertical: 10,
-  },
-  statusBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(34, 197, 94, 0.15)',
+  verifiedTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.secondaryMuted,
+    borderWidth: 1,
+    borderColor: COLORS.secondaryBorder,
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: RADIUS.xs,
   },
-  statusText: {
-    color: COLORS.success,
-    fontSize: 12,
-    fontWeight: '700',
+  verifiedTagText: {
+    color: COLORS.secondary,
+    fontSize: 11,
+    fontWeight: '600',
   },
-  signOutButton: {
+  signOutBtn: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    borderColor: COLORS.error,
+    gap: SPACING.sm,
+    backgroundColor: COLORS.errorMuted,
     borderWidth: 1,
-    paddingVertical: 14,
-    borderRadius: 14,
-    marginBottom: 12,
+    borderColor: COLORS.errorBorder,
+    paddingVertical: 13,
+    borderRadius: RADIUS.md,
+    marginBottom: SPACING.md,
   },
-  signOutIcon: {
-    fontSize: 18,
-    marginRight: 8,
-  },
-  signOutButtonText: {
+  signOutText: {
     color: COLORS.error,
-    fontWeight: 'bold',
-    fontSize: 15,
+    fontSize: 14,
+    fontWeight: '600',
   },
-  footerNotice: {
+  footerText: {
     textAlign: 'center',
     color: COLORS.textDim,
     fontSize: 11,
-    marginTop: 6,
   },
 });
 
 export default ProfileModal;
-

@@ -1,44 +1,38 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
-import { COLORS, RADIUS } from '../theme/colors';
+import { COLORS, RADIUS, SPACING } from '../theme/colors';
 
 /**
- * Skeleton Loader Component
- * Smooth pulsing placeholder to replace generic spinners.
+ * Skeleton Loader
+ * Pure React Native Animated pulsing placeholders for loading states.
  */
-export const Skeleton = ({ width, height, borderRadius = RADIUS.sm, style }) => {
-  const opacityAnim = useRef(new Animated.Value(0.3)).current;
+export const Skeleton = ({ width = '100%', height = 14, borderRadius = RADIUS.sm, style }) => {
+  const opacity = useRef(new Animated.Value(0.32)).current;
 
   useEffect(() => {
-    const pulse = Animated.loop(
+    const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(opacityAnim, {
-          toValue: 0.75,
-          duration: 800,
+        Animated.timing(opacity, {
+          toValue: 0.72,
+          duration: 750,
           useNativeDriver: true,
         }),
-        Animated.timing(opacityAnim, {
-          toValue: 0.3,
-          duration: 800,
+        Animated.timing(opacity, {
+          toValue: 0.32,
+          duration: 750,
           useNativeDriver: true,
         }),
       ])
     );
-    pulse.start();
-
-    return () => pulse.stop();
-  }, [opacityAnim]);
+    loop.start();
+    return () => loop.stop();
+  }, [opacity]);
 
   return (
     <Animated.View
       style={[
-        styles.skeleton,
-        {
-          width: width,
-          height: height,
-          borderRadius: borderRadius,
-          opacity: opacityAnim,
-        },
+        styles.bone,
+        { width, height, borderRadius, opacity },
         style,
       ]}
     />
@@ -46,33 +40,96 @@ export const Skeleton = ({ width, height, borderRadius = RADIUS.sm, style }) => 
 };
 
 export const SkeletonDashboard = () => (
-  <View style={styles.container}>
-    <View style={styles.row}>
-      <Skeleton width={44} height={44} borderRadius={22} />
-      <View style={{ marginLeft: 12, flex: 1 }}>
-        <Skeleton width="45%" height={16} borderRadius={4} style={{ marginBottom: 6 }} />
-        <Skeleton width="70%" height={12} borderRadius={4} />
+  <View style={styles.dashboardWrap}>
+    <View style={styles.sectionBlock}>
+      <View style={styles.rowBetween}>
+        <Skeleton width={96} height={11} borderRadius={4} />
+        <Skeleton width={68} height={20} borderRadius={RADIUS.full} />
       </View>
-      <Skeleton width={70} height={26} borderRadius={13} />
+      <Skeleton width="62%" height={22} borderRadius={6} style={{ marginTop: 14 }} />
+      <Skeleton width="42%" height={13} borderRadius={4} style={{ marginTop: 8 }} />
+
+      <View style={styles.timelineStub}>
+        {[0, 1, 2].map((item) => (
+          <View key={item} style={styles.stopRow}>
+            <Skeleton width={12} height={12} borderRadius={6} />
+            <View style={{ marginLeft: 14, flex: 1 }}>
+              <Skeleton width={item === 0 ? '55%' : '45%'} height={14} borderRadius={4} />
+              <Skeleton width="30%" height={11} borderRadius={4} style={{ marginTop: 6 }} />
+            </View>
+          </View>
+        ))}
+      </View>
     </View>
 
-    <Skeleton width="100%" height={140} borderRadius={RADIUS.lg} style={{ marginTop: 24 }} />
-    <Skeleton width="100%" height={80} borderRadius={RADIUS.md} style={{ marginTop: 16 }} />
-    <Skeleton width="100%" height={80} borderRadius={RADIUS.md} style={{ marginTop: 12 }} />
+    <View style={styles.twoCol}>
+      <Skeleton width="48.5%" height={68} borderRadius={RADIUS.lg} />
+      <Skeleton width="48.5%" height={68} borderRadius={RADIUS.lg} />
+    </View>
+  </View>
+);
+
+export const SkeletonList = ({ rows = 4 }) => (
+  <View style={styles.listWrap}>
+    {Array.from({ length: rows }).map((_, idx) => (
+      <View key={idx} style={styles.listRow}>
+        <Skeleton width={36} height={36} borderRadius={18} />
+        <View style={{ marginLeft: 12, flex: 1 }}>
+          <Skeleton width="48%" height={14} borderRadius={4} />
+          <Skeleton width="68%" height={11} borderRadius={4} style={{ marginTop: 6 }} />
+        </View>
+        <Skeleton width={64} height={28} borderRadius={RADIUS.sm} />
+      </View>
+    ))}
   </View>
 );
 
 const styles = StyleSheet.create({
-  skeleton: {
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  bone: {
+    backgroundColor: 'rgba(255, 255, 255, 0.09)',
   },
-  container: {
-    padding: 20,
-    width: '100%',
+  dashboardWrap: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.lg,
   },
-  row: {
+  sectionBlock: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: SPACING.xl,
+    marginBottom: SPACING.lg,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  timelineStub: {
+    marginTop: SPACING.xxl,
+    gap: SPACING.lg,
+  },
+  stopRow: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  twoCol: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  listWrap: {
+    gap: SPACING.sm,
+    paddingVertical: SPACING.sm,
+  },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
 });
 

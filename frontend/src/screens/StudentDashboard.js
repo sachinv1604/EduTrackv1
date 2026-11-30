@@ -1,26 +1,20 @@
-/**
- * Student Dashboard Screen
- * 
- * This is the "Watching" screen for students. 
- * Its main job is to show the progress of the bus on a progress bar.
- */
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
-  TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
-  ActivityIndicator,
-  Dimensions,
   Alert,
   Linking,
-  RefreshControl
+  RefreshControl,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import CheckpointProgressBar from '../components/CheckpointProgressBar';
 import ProfileModal from '../components/ProfileModal';
-import { COLORS } from '../theme/colors';
+import PressableScale from '../components/PressableScale';
+import Icon from '../components/Icon';
+import { Skeleton, SkeletonDashboard } from '../components/Skeleton';
+import { COLORS, FONTS, RADIUS, SPACING } from '../theme/colors';
 import { useAuth } from '../context/AuthContext';
 import trackingService from '../services/trackingService';
 import userService from '../services/userService';
@@ -40,70 +34,52 @@ const isWithinRequestWindow = (startTimeStr) => {
   const startWindow = startTimeInMins - 15;
   const endWindow = startTimeInMins + 120;
 
-  // Handle standard window (doesn't wrap around midnight)
   if (startWindow >= 0 && endWindow < 1440) {
     return curTimeInMins >= startWindow && curTimeInMins <= endWindow;
   }
-
-  // Handle midnight boundary cases
   if (startWindow < 0) {
     const adjustedStartWindow = 1440 + startWindow;
     return curTimeInMins >= adjustedStartWindow || curTimeInMins <= endWindow;
   }
-
   if (endWindow >= 1440) {
     const adjustedEndWindow = endWindow - 1440;
     return curTimeInMins >= startWindow || curTimeInMins <= adjustedEndWindow;
   }
-
   return false;
 };
 
 const StudentDashboard = () => {
-  // 1. STATE & CONTEXT
-  const { logout, user } = useAuth(); // Get user info and logout function from Context
-  const [status, setStatus] = useState(null); // Real-time bus status (checkpoints, isActive)
+  const insets = useSafeAreaInsets();
+  const { logout, user } = useAuth();
+
+  const [status, setStatus] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [route, setRoute] = useState(null); // The basic route ID or info
+  const [route, setRoute] = useState(null);
   const [isRequestingLocation, setIsRequestingLocation] = useState(false);
   const [isProfileModalVisible, setIsProfileModalVisible] = useState(false);
 
-  // 2. POLLING REFERENCE
-  // useRef is used here to store the ID of the "setInterval" 
-  // so we can stop it when the user leaves the screen.
   const statusInterval = useRef(null);
 
-  /**
-   * FETCH LIVE STATUS
-   * Calls the tracking service to get the latest bus progress.
-   */
   const fetchLiveStatus = async (id) => {
     try {
       const liveStatus = await trackingService.getBusStatus(id);
-      setStatus(liveStatus); // Update the UI with new data
+      setStatus(liveStatus);
     } catch (err) {
       console.log('[Student] Status update skipped');
     }
   };
 
-  /**
-   * INITIAL DATA LOAD
-   * 1. Fetches the user's full profile to find their assigned route.
-   * 2. Starts the "Polling" interval (updates every 10 seconds).
-   */
   const fetchInitialData = async () => {
     setIsLoading(true);
     try {
-      // Get the freshest profile data from the server
       const profile = await userService.getMe();
       const routeId = profile?.assignedRoute || profile?.requestedRoute;
 
       if (routeId) {
         setRoute({ _id: routeId });
-        await fetchLiveStatus(routeId); // Fetch once immediately
+        await fetchLiveStatus(routeId);
 
-        // REPEAT every 6 seconds (Polling, optimized in v3)
         if (statusInterval.current) clearInterval(statusInterval.current);
         statusInterval.current = setInterval(() => {
           fetchLiveStatus(routeId);
@@ -111,7 +87,6 @@ const StudentDashboard = () => {
       }
     } catch (err) {
       console.log('[Student] Fetch error:', err);
-      // Fallback: If network is slow, try using the info stored in AuthContext
       if (user?.assignedRoute) {
         const rId = user.assignedRoute;
         setRoute({ _id: rId });
@@ -132,7 +107,6 @@ const StudentDashboard = () => {
         setRoute({ _id: routeId });
         await fetchLiveStatus(routeId);
 
-        // Reset interval to align with manual refresh
         if (statusInterval.current) clearInterval(statusInterval.current);
         statusInterval.current = setInterval(() => {
           fetchLiveStatus(routeId);
@@ -145,27 +119,12 @@ const StudentDashboard = () => {
     }
   }, [user]);
 
-  /**
-   * LIFECYCLE: Mounting & Unmounting
-   * Runs once when the screen opens.
-   */
   useEffect(() => {
     fetchInitialData();
-
-    // CLEANUP: If the user leaves the screen, STOP the interval 
-    // so we don't waste battery/data.
     return () => {
       if (statusInterval.current) clearInterval(statusInterval.current);
     };
   }, []);
-
-  if (isLoading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={COLORS.primary} />
-      </View>
-    );
-  }
 
   const handleRequestLiveLocation = async () => {
     const routeId = route?._id || status?.busId;
@@ -177,7 +136,10 @@ const StudentDashboard = () => {
     setIsRequestingLocation(true);
     try {
       const response = await trackingService.requestLiveLocation(routeId);
-      Alert.alert('Request Sent 📍', response.message || 'The driver has been notified to start the trip.');
+      Alert.alert(
+        'Location Requested',
+        response.message || 'The driver has been notified to start the trip.'
+      );
     } catch (error) {
       Alert.alert('Request Failed', error.toString());
     } finally {
@@ -189,10 +151,10 @@ const StudentDashboard = () => {
     try {
       const notices = await noticeService.getNotices();
       if (notices && notices.length > 0) {
-        const noticesText = notices.map(n => `${n.title}\n${n.content}`).join('\n\n');
-        Alert.alert('Notices', noticesText);
+        const noticesText = notices.map((n) => `${n.title}\n${n.content}`).join('\n\n');
+        Alert.alert('Route Updates', noticesText);
       } else {
-        Alert.alert('Notices', 'No new notices.');
+        Alert.alert('Route Updates', 'No new notices posted for your route.');
       }
     } catch (error) {
       Alert.alert('Error', 'Failed to fetch notices.');
@@ -208,146 +170,194 @@ const StudentDashboard = () => {
       } catch (err) {
         Alert.alert(
           'Unable to Call',
-          `Could not open the dialer automatically. The coordinator's phone number is: ${phoneNumber}`
+          `Could not open the dialer automatically. Coordinator phone: ${phoneNumber}`
         );
       }
     } else {
-      Alert.alert('Unavailable', 'Coordinator phone number not found.');
+      Alert.alert('Unavailable', 'Coordinator phone number is not available yet.');
     }
   };
 
-  const isBusActive = status?.isActive; // Check if the trip has started
+  const isBusActive = !!status?.isActive;
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* HEADER SECTION WITH TOP-LEFT PROFILE BUTTON */}
-      <View style={styles.header}>
-        <View style={styles.headerLeftGroup}>
-          <TouchableOpacity
-            style={styles.profileAvatarBtn}
+    <View style={styles.container}>
+      {/* SAFE-AREA TOP HEADER WITH TOP-LEFT PROFILE AVATAR */}
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 6 }]}>
+        <View style={styles.headerLeft}>
+          <PressableScale
+            style={styles.avatarBtn}
             onPress={() => setIsProfileModalVisible(true)}
-            activeOpacity={0.8}
+            hitSlop={6}
           >
             <Text style={styles.avatarInitial}>
-              {user?.name ? user.name[0].toUpperCase() : '👤'}
+              {user?.name ? user.name[0].toUpperCase() : 'S'}
             </Text>
-          </TouchableOpacity>
+          </PressableScale>
 
-          <View style={styles.headerTextGroup}>
-            <Text style={styles.welcome} numberOfLines={1}>Hello, {user?.name}</Text>
-            <Text style={styles.designationText} numberOfLines={1}>
-              Student Passenger • {status?.routeName || 'Assigned Route'}
+          <View style={styles.headerMeta}>
+            <Text style={styles.userName} numberOfLines={1}>
+              {user?.name || 'Student'}
+            </Text>
+            <Text style={styles.designation} numberOfLines={1}>
+              Student · {status?.routeName || 'Assigned Route'}
             </Text>
           </View>
         </View>
 
-        <TouchableOpacity
-          style={styles.profileBadgeBtn}
+        <PressableScale
+          style={[
+            styles.statusPill,
+            isBusActive ? styles.statusPillLive : styles.statusPillOffline,
+          ]}
           onPress={() => setIsProfileModalVisible(true)}
-          activeOpacity={0.8}
         >
-          <View style={[styles.miniStatusDot, { backgroundColor: isBusActive ? COLORS.secondary : COLORS.textDim }]} />
-          <Text style={styles.miniStatusLabel}>{isBusActive ? 'LIVE' : 'OFFLINE'}</Text>
-        </TouchableOpacity>
+          <View
+            style={[
+              styles.statusDot,
+              { backgroundColor: isBusActive ? COLORS.secondary : COLORS.textDim },
+            ]}
+          />
+          <Text
+            style={[
+              styles.statusPillText,
+              { color: isBusActive ? COLORS.secondary : COLORS.textMuted },
+            ]}
+          >
+            {isBusActive ? 'LIVE' : 'OFFLINE'}
+          </Text>
+        </PressableScale>
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={COLORS.primary}
-            colors={[COLORS.primary]}
-          />
-        }
-      >
-        {/* PROGRESS CARD */}
-        <View style={[styles.card, isBusActive && styles.activeCard]}>
-          <View style={styles.cardHeader}>
-            <Text style={styles.cardTitle}>Live Status</Text>
-            {/* Status Badge: Changes color if bus is active */}
-            <View style={[styles.badge, { backgroundColor: isBusActive ? COLORS.secondary : COLORS.textDim }]}>
-              <Text style={styles.badgeText}>{isBusActive ? 'TRIP ACTIVE' : 'OFFLINE'}</Text>
+      {isLoading ? (
+        <SkeletonDashboard />
+      ) : (
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, 16) + 24 },
+          ]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={COLORS.textMuted}
+              colors={[COLORS.primary]}
+            />
+          }
+        >
+          {/* ROUTE SUMMARY STRIP */}
+          <View style={styles.summarySection}>
+            <View style={styles.summaryTopRow}>
+              <Text style={styles.eyebrow}>LIVE STATUS</Text>
+              {status?.registrationNo ? (
+                <Text style={styles.regPlate}>{status.registrationNo}</Text>
+              ) : null}
             </View>
-          </View>
 
-          <View>
-            {isBusActive ? (
-              <View>
-                <Text style={styles.statusMain}>
-                  {status?.registrationNo || 'Bus On Route'}
-                </Text>
-                <Text style={styles.statusSub}>Route: {status?.routeName || 'N/A'}</Text>
-              </View>
-            ) : null}
-
-            {/* THE PROGRESS BAR
-                This component draws the dots and lines for the stops. */}
-            <View style={styles.progressContainer}>
-              <CheckpointProgressBar
-                checkpoints={status?.checkpoints || route?.checkpoints || []}
-                currentCheckpointIndex={(status?.lastDepartedCheckpointIndex ?? -1) + 1}
-                arrivedAtCheckpoint={status?.arrivedAtCheckpoint}
-                nextCheckpointETA={status?.nextCheckpointETA}
-                isActive={isBusActive}
-              />
-            </View>
+            <Text style={styles.routeHeadline}>
+              {status?.routeName || 'Assigned Campus Route'}
+            </Text>
 
             {isBusActive && status?.nextCheckpointDistance !== undefined && (
-              <View style={styles.distancePanel}>
-                <Text style={styles.distanceText}>
-                  {status?.arrivedAtCheckpoint ? "✅ Arrived at Stop" : "📍 Distance to Next Stop"}: <Text style={styles.distanceHighlight}>{status.nextCheckpointDistance}m</Text>
+              <View style={styles.proximityStrip}>
+                <Icon
+                  name={status?.arrivedAtCheckpoint ? 'check' : 'pin'}
+                  size={14}
+                  color={COLORS.secondary}
+                />
+                <Text style={styles.proximityLabel}>
+                  {status?.arrivedAtCheckpoint ? 'Arrived at stop' : 'Distance to next stop'}
                 </Text>
+                <Text style={styles.proximityValue}>{status.nextCheckpointDistance}m</Text>
               </View>
             )}
 
-            {/* OFFLINE MESSAGE
-                Shown when the driver hasn't started the trip yet. */}
             {!isBusActive && (
-              <View style={styles.offlineContainer}>
-                <Text style={styles.offlineText}>
-                  {status?.setupMode ? 'Route is currently in setup mode.' : 'The bus is currently offline. Tracking will begin once the driver starts the trip.'}
+              <View style={styles.offlineBanner}>
+                <Text style={styles.offlineDesc}>
+                  {status?.setupMode
+                    ? 'Route is currently being calibrated by the driver.'
+                    : 'Bus is currently offline. Live stop progress begins automatically when the driver starts the trip.'}
                 </Text>
 
-                {status?.dailyStartTime && (
-                  <Text style={styles.scheduleTimeText}>
-                    Scheduled Start Time: <Text style={styles.scheduleTimeHighlight}>{status.dailyStartTime}</Text>
-                  </Text>
-                )}
+                {status?.dailyStartTime ? (
+                  <View style={styles.scheduleRow}>
+                    <Text style={styles.scheduleLabel}>Scheduled departure</Text>
+                    <Text style={styles.scheduleValue}>{status.dailyStartTime}</Text>
+                  </View>
+                ) : null}
 
-                {!isBusActive && status?.dailyStartTime && isWithinRequestWindow(status.dailyStartTime) && (
-                  <TouchableOpacity
-                    style={[styles.requestButton, isRequestingLocation && { opacity: 0.7 }]}
+                {status?.dailyStartTime && isWithinRequestWindow(status.dailyStartTime) && (
+                  <PressableScale
+                    style={styles.requestBtn}
                     onPress={handleRequestLiveLocation}
                     disabled={isRequestingLocation}
                   >
                     {isRequestingLocation ? (
-                      <ActivityIndicator color={COLORS.white} />
+                      <View style={styles.loadingRow}>
+                        <Skeleton width={14} height={14} borderRadius={7} style={{ backgroundColor: 'rgba(9,9,11,0.35)' }} />
+                        <Text style={styles.requestBtnText}>Notifying driver...</Text>
+                      </View>
                     ) : (
-                      <Text style={styles.requestButtonText}>📍 Request Live Location</Text>
+                      <Text style={styles.requestBtnText}>Request Live Location</Text>
                     )}
-                  </TouchableOpacity>
+                  </PressableScale>
                 )}
               </View>
             )}
           </View>
-        </View>
 
-        {/* QUICK MENU */}
-        <View style={styles.grid}>
-          <TouchableOpacity style={styles.menuItem} onPress={handleShowNotices}>
-            <Text style={styles.menuIcon}>📢</Text>
-            <Text style={styles.menuText}>Updates</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.menuItem} onPress={handleCallCoordinator}>
-            <Text style={styles.menuIcon}>📞</Text>
-            <Text style={styles.menuText}>Call Coordinator</Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
+          {/* TIMELINE SECTION */}
+          <View style={styles.timelineSection}>
+            <Text style={styles.sectionLabel}>ROUTE CHECKPOINTS</Text>
+            <CheckpointProgressBar
+              checkpoints={status?.checkpoints || route?.checkpoints || []}
+              currentCheckpointIndex={(status?.lastDepartedCheckpointIndex ?? -1) + 1}
+              arrivedAtCheckpoint={status?.arrivedAtCheckpoint}
+              nextCheckpointETA={status?.nextCheckpointETA}
+              isActive={isBusActive}
+            />
+          </View>
 
-      {/* USER PROFILE MODAL */}
+          {/* QUICK ACTIONS */}
+          <View style={styles.actionsSection}>
+            <Text style={styles.sectionLabel}>QUICK ACTIONS</Text>
+            <View style={styles.actionRows}>
+              <PressableScale style={styles.actionRow} onPress={handleShowNotices}>
+                <View style={styles.actionIconBox}>
+                  <Icon name="bell" size={16} color={COLORS.text} />
+                </View>
+                <View style={styles.actionTextCol}>
+                  <Text style={styles.actionTitle}>Updates & Notices</Text>
+                  <Text style={styles.actionSub}>View announcements from your coordinator</Text>
+                </View>
+                <Icon name="chevronRight" size={15} color={COLORS.textDim} />
+              </PressableScale>
+
+              <PressableScale
+                style={[styles.actionRow, { borderBottomWidth: 0 }]}
+                onPress={handleCallCoordinator}
+              >
+                <View style={styles.actionIconBox}>
+                  <Icon name="phone" size={16} color={COLORS.text} />
+                </View>
+                <View style={styles.actionTextCol}>
+                  <Text style={styles.actionTitle}>Call Coordinator</Text>
+                  <Text style={styles.actionSub}>
+                    {status?.coordinatorPhone
+                      ? `Direct dial · ${status.coordinatorPhone}`
+                      : 'Contact route coordinator'}
+                  </Text>
+                </View>
+                <Icon name="chevronRight" size={15} color={COLORS.textDim} />
+              </PressableScale>
+            </View>
+          </View>
+        </ScrollView>
+      )}
+
       <ProfileModal
         visible={isProfileModalVisible}
         onClose={() => setIsProfileModalVisible(false)}
@@ -355,7 +365,7 @@ const StudentDashboard = () => {
         routeName={status?.routeName}
         onLogout={logout}
       />
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -364,219 +374,251 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: COLORS.background,
-  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    backgroundColor: COLORS.surface,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.md,
+    backgroundColor: COLORS.background,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+    borderBottomColor: COLORS.border,
   },
-  headerLeftGroup: {
+  headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    marginRight: 10,
+    marginRight: SPACING.md,
   },
-  profileAvatarBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.primary,
+  avatarBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.4,
-    shadowRadius: 4,
-    elevation: 3,
+    marginRight: SPACING.md,
   },
   avatarInitial: {
-    color: COLORS.white,
-    fontSize: 18,
-    fontWeight: 'bold',
+    color: COLORS.text,
+    fontSize: 15,
+    fontWeight: '700',
   },
-  headerTextGroup: {
+  headerMeta: {
     flex: 1,
   },
-  welcome: {
+  userName: {
     color: COLORS.text,
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  designationText: {
-    color: COLORS.secondary,
-    fontSize: 12,
+    fontSize: 15,
     fontWeight: '600',
-    marginTop: 2,
+    letterSpacing: -0.2,
   },
-  profileBadgeBtn: {
+  designation: {
+    color: COLORS.textMuted,
+    fontSize: 12,
+    marginTop: 1,
+  },
+  statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
   },
-  miniStatusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  statusPillLive: {
+    backgroundColor: COLORS.secondaryMuted,
+    borderColor: COLORS.secondaryBorder,
+  },
+  statusPillOffline: {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.border,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
     marginRight: 6,
   },
-  miniStatusLabel: {
+  statusPillText: {
+    fontSize: 10,
+    fontFamily: FONTS.mono,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
+  scrollContent: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.xl,
+  },
+  summarySection: {
+    paddingBottom: SPACING.xl,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    marginBottom: SPACING.xl,
+  },
+  summaryTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  eyebrow: {
     color: COLORS.textDim,
     fontSize: 11,
+    fontFamily: FONTS.mono,
     fontWeight: '700',
+    letterSpacing: 0.8,
   },
-  content: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 40,
-  },
-  card: {
-    backgroundColor: COLORS.surface,
-    padding: 28,
-    borderRadius: 32,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
-  },
-  activeCard: {
-    borderColor: 'rgba(52, 211, 153, 0.2)',
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  cardTitle: {
-    color: COLORS.primary,
-    fontWeight: 'bold',
-    textTransform: 'uppercase',
-    letterSpacing: 1.5,
+  regPlate: {
+    color: COLORS.textMuted,
     fontSize: 12,
+    fontFamily: FONTS.mono,
+    fontWeight: '600',
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADIUS.xs,
   },
-  badge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  badgeText: {
-    color: COLORS.white,
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  statusMain: {
+  routeHeadline: {
     color: COLORS.text,
     fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 4,
+    fontWeight: '700',
+    letterSpacing: -0.5,
   },
-  statusSub: {
-    color: COLORS.secondary,
-    fontSize: 14,
-    fontWeight: '600',
-    marginBottom: 24,
-  },
-  progressContainer: {
-    marginTop: 10,
-  },
-  distancePanel: {
-    marginTop: 15,
-    backgroundColor: 'rgba(52, 211, 153, 0.1)',
-    padding: 12,
-    borderRadius: 12,
+  proximityStrip: {
+    flexDirection: 'row',
     alignItems: 'center',
+    marginTop: SPACING.lg,
+    backgroundColor: COLORS.secondaryMuted,
     borderWidth: 1,
-    borderColor: 'rgba(52, 211, 153, 0.3)',
+    borderColor: COLORS.secondaryBorder,
+    borderRadius: RADIUS.md,
+    paddingVertical: 10,
+    paddingHorizontal: SPACING.md,
+    gap: SPACING.sm,
   },
-  distanceText: {
+  proximityLabel: {
+    flex: 1,
     color: COLORS.text,
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '500',
   },
-  distanceHighlight: {
+  proximityValue: {
     color: COLORS.secondary,
-    fontWeight: 'bold',
+    fontSize: 13,
+    fontFamily: FONTS.mono,
+    fontWeight: '700',
   },
-  offlineContainer: {
-    alignItems: 'center',
-    paddingVertical: 20,
+  offlineBanner: {
+    marginTop: SPACING.lg,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+    padding: SPACING.lg,
   },
-  offlineIcon: {
-    fontSize: 48,
-    marginBottom: 16,
-    opacity: 0.5,
+  offlineDesc: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
   },
-  offlineText: {
-    color: COLORS.textDim,
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 22,
-    paddingHorizontal: 10,
-  },
-  grid: {
+  scheduleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-  },
-  menuItem: {
-    width: '48%',
-    backgroundColor: COLORS.surface,
-    padding: 24,
-    borderRadius: 24,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.03)',
+    marginTop: SPACING.md,
+    paddingTop: SPACING.md,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderSubtle,
   },
-  menuIcon: {
-    fontSize: 28,
-    marginBottom: 10,
-  },
-  menuText: {
-    color: COLORS.text,
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  scheduleTimeText: {
+  scheduleLabel: {
     color: COLORS.textDim,
     fontSize: 12,
-    marginTop: 10,
-    marginBottom: 5,
   },
-  scheduleTimeHighlight: {
+  scheduleValue: {
     color: COLORS.accent,
-    fontWeight: 'bold',
+    fontSize: 13,
+    fontFamily: FONTS.mono,
+    fontWeight: '700',
   },
-  requestButton: {
-    backgroundColor: COLORS.primary,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 16,
-    marginTop: 15,
-    alignItems: 'center',
+  requestBtn: {
+    backgroundColor: COLORS.ctaBg,
+    height: 42,
+    borderRadius: RADIUS.sm,
     justifyContent: 'center',
-    width: '100%',
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 3,
+    alignItems: 'center',
+    marginTop: SPACING.lg,
   },
-  requestButtonText: {
-    color: COLORS.white,
-    fontWeight: 'bold',
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  requestBtnText: {
+    color: COLORS.ctaText,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  timelineSection: {
+    paddingBottom: SPACING.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    marginBottom: SPACING.xl,
+  },
+  sectionLabel: {
+    color: COLORS.textDim,
+    fontSize: 11,
+    fontFamily: FONTS.mono,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    marginBottom: SPACING.lg,
+  },
+  actionsSection: {
+    marginBottom: SPACING.md,
+  },
+  actionRows: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    overflow: 'hidden',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: SPACING.lg,
+    paddingHorizontal: SPACING.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.borderSubtle,
+  },
+  actionIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.surfaceElevated,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: SPACING.md,
+  },
+  actionTextCol: {
+    flex: 1,
+    marginRight: SPACING.sm,
+  },
+  actionTitle: {
+    color: COLORS.text,
     fontSize: 14,
+    fontWeight: '600',
+  },
+  actionSub: {
+    color: COLORS.textDim,
+    fontSize: 12,
+    marginTop: 2,
   },
 });
 

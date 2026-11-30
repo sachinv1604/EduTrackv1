@@ -3,42 +3,40 @@ import { Pressable, StyleSheet } from 'react-native';
 
 /**
  * PressableScale
- * Micro-scale and opacity transition for modern tactile feedback.
- * Conforms to Linear / Apple HIG guidelines.
+ * Pure React Native tactile button wrapper with micro-scale & opacity feedback.
+ * Zero external libraries.
  */
 export const PressableScale = ({
   children,
   onPress,
   style,
   disabled = false,
-  activeScale = 0.97,
-  activeOpacity = 0.82,
-  ...props
+  scaleTo = 0.98,
+  activeOpacity = 0.76,
+  hitSlop,
+  ...rest
 }) => {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      hitSlop={hitSlop}
       style={({ pressed }) => [
-        styles.base,
         typeof style === 'function' ? style({ pressed }) : style,
         pressed && !disabled && {
-          transform: [{ scale: activeScale }],
           opacity: activeOpacity,
+          transform: [{ scale: scaleTo }],
         },
         disabled && styles.disabled,
       ]}
-      {...props}
+      {...rest}
     >
-      {typeof children === 'function' ? children : children}
+      {children}
     </Pressable>
   );
 };
 
 const styles = StyleSheet.create({
-  base: {
-    // smooth layout default
-  },
   disabled: {
     opacity: 0.45,
   },
